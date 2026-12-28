@@ -1,0 +1,609 @@
+package com.leif.mcstockmarket.network;
+
+import com.leif.mcstockmarket.MCStockMarket;
+import com.leif.mcstockmarket.ModConfig;
+import com.leif.mcstockmarket.client.ClientHooks;
+import com.leif.mcstockmarket.commands.StockCommand;
+import com.leif.mcstockmarket.core.Candle;
+import com.leif.mcstockmarket.core.CorporateOrderService;
+import com.leif.mcstockmarket.core.EarningsService;
+import com.leif.mcstockmarket.core.EngineConfig;
+import com.leif.mcstockmarket.core.FinanceService;
+import com.leif.mcstockmarket.core.FxPair;
+import com.leif.mcstockmarket.core.FxPoolState;
+import com.leif.mcstockmarket.core.FxPosition;
+import com.leif.mcstockmarket.core.LeveragedPosition;
+import com.leif.mcstockmarket.core.LimitOrder;
+import com.leif.mcstockmarket.core.MarketEngine;
+import com.leif.mcstockmarket.core.PlayerAccount;
+import com.leif.mcstockmarket.core.StockId;
+import com.leif.mcstockmarket.core.StockState;
+import com.leif.mcstockmarket.core.TradeRecord;
+import com.leif.mcstockmarket.data.StockMarketSavedData;
+import com.leif.mcstockmarket.events.MajorShareholderHandler;
+import com.leif.mcstockmarket.events.MarketTickHandler;
+import com.leif.mcstockmarket.events.WorldEventListener;
+import com.leif.mcstockmarket.item.StockCertificateItem;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public class ModNetwork {
+    public static final int CLIENT_HISTORY_LIMIT = 40;
+    public static final int SCREEN_FX = 10;
+    public static final int SCREEN_LOAN = 11;
+    public static final int SCREEN_POSITIONS = 12;
+    public static final int SCREEN_BANK = SCREEN_FX;
+
+    public static void registerPayloads(RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar registrar = event.registrar(MCStockMarket.MOD_ID).versioned("2");
+        registrar.playToClient(MarketSyncPayload.TYPE, MarketSyncPayload.STREAM_CODEC, ModNetwork::handleSyncClient);
+        registrar.playToClient(MarketToastPayload.TYPE, MarketToastPayload.STREAM_CODEC, ModNetwork::handleToastClient);
+        registrar.playToClient(GuiFeedbackPayload.TYPE, GuiFeedbackPayload.STREAM_CODEC, ModNetwork::handleGuiFeedbackClient);
+        registrar.playToServer(TradeActionPayload.TYPE, TradeActionPayload.STREAM_CODEC, ModNetwork::handleTradeActionServer);
+    }
+
+    private static void handleSyncClient(MarketSyncPayload payload, IPayloadContext ctx) {
+        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            ctx.enqueueWork(() -> ClientHooks.handleMarketSync(payload.snapshot(), payload.openScreen(), payload.initialTab()));
+        }
+    }
+
+    private static void handleToastClient(MarketToastPayload payload, IPayloadContext ctx) {
+        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            ctx.enqueueWork(() -> ClientHooks.showToast(payload.titleKey(), payload.bodyText(), payload.warning()));
+        }
+    }
+
+    private static void handleGuiFeedbackClient(GuiFeedbackPayload payload, IPayloadContext ctx) {
+        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            ctx.enqueueWork(() -> ClientHooks.showGuiFeedback(payload.message(), payload.success()));
+        }
+    }
+
+    public static void sendToast(ServerPlayer player, String titleKey, String bodyText, boolean warning) {
+        PacketDistributor.sendToPlayer(player, new MarketToastPayload(titleKey, bodyText, warning));
+    }
+
+    /**
+     * Sends prominent in-GUI feedback banner (visible directly inside Stock/FX/Loan screens!)
+     * PLUS chat log + subtle audio cue on error.
+     */
+    public static void sendFeedback(ServerPlayer player, Component message, boolean success) {
+        PacketDistributor.sendToPlayer(player, new GuiFeedbackPayload(message, success));
+        player.sendSystemMessage(message);
+        if (!success) {
+            player.level().playSound(null, player.blockPosition(),
+                    SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 0.55f, 1.0f);
+        }
+    }
+
+    public static void syncToPlayer(ServerPlayer player, boolean openScreen, int initialTab) {
+        MinecraftServer server = player.getServer();
+        if (server == null) return;
+        CompoundTag snapshot = buildSnapshotForPlayer(server, player);
+        PacketDistributor.sendToPlayer(player, new MarketSyncPayload(snapshot, openScreen, initialTab));
+    }
+
+    public static void syncAllOnlinePlayers(MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            syncToPlayer(player, false, 0);
+        }
+    }
+
+    public static Item itemForSupply(StockId id) {
+        return switch (id) {
+            case DSM -> Items.IRON_INGOT;
+            case IGS -> Items.ARROW;
+            case BKC -> Items.STONE_BRICKS;
+            case EEX -> Items.ENDER_PEARL;
+            case VAG -> Items.WHEAT;
+            case RST -> Items.REDSTONE_BLOCK;
+            case ETF -> Items.EMERALD;
+        };
+    }
+
+    public static CompoundTag buildSnapshotForPlayer(MinecraftServer server, ServerPlayer player) {
+        StockMarketSavedData data = StockMarketSavedData.get(server);
+        MarketEngine engine = data.getEngine();
+        EngineConfig cfg = EngineConfig.fromModConfig();
+        PlayerAccount acc = engine.getOrCreateAccount(player.getUUID(), player.getName().getString(), cfg);
+        acc.checkDailyReset(engine.getMarketTick() / MarketEngine.TICKS_PER_DAY);
+
+        int online = Math.max(1, server.getPlayerCount());
+        MarketEngine.AdaptiveMode mode = engine.resolveAdaptiveMode(online, cfg);
+
+        CompoundTag root = new CompoundTag();
+        root.putLong("market_tick", engine.getMarketTick());
+        root.putInt("cycle_count", engine.getCycleCount());
+        root.putInt("settlement_ticks", cfg.candlePeriodTicks);
+        root.putInt("realtime_ticks", cfg.realtimeTickTicks);
+        root.putInt("candle_ticks", cfg.candlePeriodTicks);
+        root.putInt("earnings_period_days", cfg.earningsPeriodDays);
+        root.putLong("last_earnings_day", engine.getLastEarningsDay());
+        root.putInt("breaker_remaining", engine.getCircuitBreakerRemainingCycles());
+        root.putString("adaptive_mode", mode.name());
+        root.putString("hot_stock", engine.getHotStock().getCode());
+        root.putString("cold_stock", engine.getColdStock().getCode());
+        root.putString("headline", engine.getLatestHeadline());
+        ListTag headlinesTag = new ListTag();
+        for (String h : engine.getRecentHeadlines()) {
+            headlinesTag.add(net.minecraft.nbt.StringTag.valueOf(h));
+        }
+        root.put("recent_headlines", headlinesTag);
+        root.putBoolean("cn_colors", ModConfig.isCnColorScheme());
+
+        // Account summary (include FX position unrealized PnL too)
+        double fxUnreal = 0.0;
+        for (FxPosition fp : acc.getFxPositions()) {
+            fxUnreal += fp.computeUnrealizedPnl(engine.getFxPool(fp.getPair()).getCurrentSpotRate(cfg));
+        }
+        root.putDouble("balance", acc.getBalance());
+        root.putDouble("realized_pnl", acc.getRealizedPnl());
+        root.putDouble("portfolio_value", acc.getPortfolioMarketValue(engine.getStocks()));
+        root.putDouble("unrealized_pnl", acc.getUnrealizedPnl(engine.getStocks()) + fxUnreal);
+        root.putInt("rank_ordinal", acc.getRank().ordinal());
+        root.putLong("penalty_rem_ticks", Math.max(0L, acc.getPenaltyTaxUntilTick() - engine.getMarketTick()));
+
+        // Loan summary
+        root.putDouble("loan_principal", acc.getLoan().getPrincipal());
+        root.putDouble("loan_interest", acc.getLoan().getAccruedInterest());
+        root.putLong("loan_due_tick", acc.getLoan().getDueTick());
+        root.putBoolean("loan_overdue", acc.getLoan().isOverdue(engine.getMarketTick()));
+        root.putDouble("loan_limit", Math.max(cfg.baseLoanLimit, acc.getRank().getLoanLimit()));
+
+        // Inventory gem counts for FX UI
+        root.putInt("inv_emerald", StockCommand.countItem(player.getInventory(), Items.EMERALD));
+        root.putInt("inv_diamond", StockCommand.countItem(player.getInventory(), Items.DIAMOND));
+        root.putInt("inv_netherite", StockCommand.countItem(player.getInventory(), Items.NETHERITE_INGOT));
+
+        // Stocks (7)
+        ListTag stockList = new ListTag();
+        for (StockId id : StockId.values()) {
+            StockState s = engine.getStock(id);
+            CorporateOrderService.SupplySpec spec = CorporateOrderService.getOrderSpec(id);
+            CompoundTag st = new CompoundTag();
+            st.putString("code", id.getCode());
+            st.putDouble("price", s.getPrice());
+            st.putDouble("prev_price", s.getPrevPrice());
+            st.putBoolean("st", s.isStStatus());
+            st.putInt("shares", acc.getTotalShares(id));
+            st.putInt("unlocked", acc.getUnlockedShares(id, engine.getMarketTick()));
+            st.putDouble("avg_cost", acc.getAverageCost(id));
+            st.putLong("lock_sec", acc.getRemainingLockTicks(id, engine.getMarketTick()) / 20L);
+            st.putBoolean("major", acc.isMajorShareholder(id, s.getPrice(), engine.getMarketTick()));
+            st.putInt("supply_used", acc.getDailySupplyDeliveries(id));
+            st.putInt("supply_max", CorporateOrderService.MAX_DAILY_DELIVERIES_PER_STOCK);
+            st.putInt("supply_req", spec.requiredQty());
+            st.putDouble("supply_reward", spec.rewardCr());
+            st.putInt("supply_have", id.isIndexFund() ? 0 : StockCommand.countItem(player.getInventory(), itemForSupply(id)));
+            st.put("candles", encodeCandles(s.getRecentHistory(CLIENT_HISTORY_LIMIT)));
+            stockList.add(st);
+        }
+        root.put("stocks", stockList);
+
+        // FX Pools (3)
+        ListTag fxList = new ListTag();
+        for (FxPair pair : FxPair.values()) {
+            FxPoolState pool = engine.getFxPool(pair);
+            CompoundTag ft = new CompoundTag();
+            ft.putString("pair", pair.name());
+            ft.putString("code", pair.getCode());
+            ft.putString("alias", pair.getAlias());
+            ft.putBoolean("enabled", cfg.isPairEnabled(pair));
+            ft.putDouble("spot", pool.getCurrentSpotRate(cfg));
+            ft.putDouble("bid", pool.getCurrentBidRate(cfg));
+            ft.putDouble("ask", pool.getCurrentAskRate(cfg));
+            ft.putDouble("spread", pool.getSpreadPercent(cfg));
+            ft.putDouble("change24h", pool.getChange24hPercent(cfg));
+            ft.putString("level_key", pool.getLiquidityLevel().getTranslationKey());
+            ft.putInt("daily_used", acc.getDailyFxDeposited(pair));
+            ft.putInt("daily_cap", cfg.getDailySoftCap(pair));
+            ft.put("candles", encodeCandles(pool.getRecentHistory(CLIENT_HISTORY_LIMIT)));
+            fxList.add(ft);
+        }
+        root.put("fx_pools", fxList);
+
+        // Limit Orders
+        ListTag ordersList = new ListTag();
+        for (LimitOrder o : acc.getOrders()) {
+            CompoundTag ot = new CompoundTag();
+            ot.putString("id", o.getOrderId().toString());
+            ot.putString("code", o.getStockId().getCode());
+            ot.putString("type", o.getType().name());
+            ot.putDouble("target", o.getTargetPrice());
+            ot.putInt("shares", o.getShares());
+            ordersList.add(ot);
+        }
+        root.put("orders", ordersList);
+
+        // Stock Leveraged / Short Positions
+        ListTag levList = new ListTag();
+        for (LeveragedPosition p : acc.getLeveragedPositions()) {
+            CompoundTag lt = new CompoundTag();
+            lt.putString("id", p.getPositionId().toString());
+            lt.putString("code", p.getStockId().getCode());
+            lt.putBoolean("short", p.isShort());
+            lt.putInt("shares", p.getShares());
+            lt.putInt("leverage", p.getLeverage());
+            lt.putDouble("entry", p.getEntryPrice());
+            lt.putDouble("margin", p.getMargin());
+            lt.putDouble("pnl", p.computeUnrealizedPnl(engine.getStock(p.getStockId()).getPrice()));
+            levList.add(lt);
+        }
+        root.put("leveraged", levList);
+
+        // FX Leveraged / Short Positions
+        ListTag fxPosList = new ListTag();
+        for (FxPosition p : acc.getFxPositions()) {
+            double curSpot = engine.getFxPool(p.getPair()).getCurrentSpotRate(cfg);
+            CompoundTag ft = new CompoundTag();
+            ft.putString("id", p.getPositionId().toString());
+            ft.putString("pair_code", p.getPair().getCode());
+            ft.putString("pair_alias", p.getPair().getAlias());
+            ft.putBoolean("short", p.isShort());
+            ft.putInt("units", p.getUnits());
+            ft.putInt("leverage", p.getLeverage());
+            ft.putDouble("entry", p.getEntryRate());
+            ft.putDouble("current", curSpot);
+            ft.putDouble("margin", p.getMargin());
+            ft.putDouble("pnl", p.computeUnrealizedPnl(curSpot));
+            fxPosList.add(ft);
+        }
+        root.put("fx_positions", fxPosList);
+
+        // Recent Trades
+        ListTag tradesList = new ListTag();
+        for (TradeRecord tr : acc.getRecentTrades()) {
+            CompoundTag tt = new CompoundTag();
+            tt.putString("action", tr.action());
+            tt.putString("symbol", tr.symbol());
+            tt.putInt("qty", tr.quantity());
+            tt.putDouble("price", tr.unitPrice());
+            tt.putDouble("total", tr.totalCr());
+            tt.putDouble("pnl", tr.realizedPnl());
+            tradesList.add(tt);
+        }
+        root.put("trades", tradesList);
+
+        return root;
+    }
+
+    private static ListTag encodeCandles(List<Candle> candles) {
+        ListTag list = new ListTag();
+        for (Candle c : candles) {
+            CompoundTag ct = new CompoundTag();
+            ct.putDouble("o", c.open());
+            ct.putDouble("h", c.high());
+            ct.putDouble("l", c.low());
+            ct.putDouble("c", c.close());
+            list.add(ct);
+        }
+        return list;
+    }
+
+    private static void handleTradeActionServer(TradeActionPayload payload, IPayloadContext ctx) {
+        ctx.enqueueWork(() -> {
+            if (!(ctx.player() instanceof ServerPlayer player)) return;
+            MinecraftServer server = player.getServer();
+            if (server == null) return;
+
+            StockMarketSavedData data = StockMarketSavedData.get(server);
+            MarketEngine engine = data.getEngine();
+            EngineConfig cfg = EngineConfig.fromModConfig();
+            PlayerAccount acc = engine.getOrCreateAccount(player.getUUID(), player.getName().getString(), cfg);
+            var rankBefore = acc.getRank();
+            int online = Math.max(1, server.getPlayerCount());
+
+            switch (payload.action()) {
+                case "REFRESH" -> {
+                    syncToPlayer(player, false, 0);
+                    return;
+                }
+                case "BUY_SPOT" -> {
+                    Optional<StockId> idOpt = StockId.fromCode(payload.symbol());
+                    if (idOpt.isEmpty()) break;
+                    int qty = payload.quantity();
+                    if (qty < 0) {
+                        double unitWithTax = engine.getStock(idOpt.get()).getPrice() * (1.0 + cfg.buyTaxRate);
+                        qty = (int) Math.floor(acc.getBalance() / Math.max(0.01, unitWithTax));
+                    }
+                    MarketEngine.TradeResult res = engine.buySpot(player.getUUID(), player.getName().getString(), idOpt.get(), qty, cfg);
+                    sendFeedback(player, Component.translatable(res.messageKey(), res.messageArgs()), res.success());
+                    if (res.success()) {
+                        player.level().playSound(null, player.blockPosition(),
+                                SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.1f);
+                        data.setDirty();
+                    }
+                }
+                case "SELL_SPOT" -> {
+                    Optional<StockId> idOpt = StockId.fromCode(payload.symbol());
+                    if (idOpt.isEmpty()) break;
+                    int qty = payload.quantity();
+                    if (qty < 0) {
+                        qty = acc.getUnlockedShares(idOpt.get(), engine.getMarketTick());
+                    }
+                    MarketEngine.TradeResult res = engine.sellSpot(player.getUUID(), player.getName().getString(), idOpt.get(), qty, false, cfg);
+                    sendFeedback(player, Component.translatable(res.messageKey(), res.messageArgs()), res.success());
+                    if (res.success()) {
+                        player.level().playSound(null, player.blockPosition(),
+                                SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.25f);
+                        if (res.realizedPnl() >= 300.0) {
+                            MajorShareholderHandler.spawnCelebrationFirework(player);
+                        }
+                        if (res.insiderPenaltyTriggered()) {
+                            Component alert = Component.translatable("news.mc_stock_market.sec_audit",
+                                    player.getName().getString(), String.format("%.2f", res.confiscatedProfit()));
+                            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                                p.sendSystemMessage(alert);
+                            }
+                            sendToast(player, "toast.mc_stock_market.sec_title",
+                                    String.format("-%.2f CR", res.confiscatedProfit()), true);
+                        }
+                        data.setDirty();
+                    }
+                }
+                case "FX_DEPOSIT" -> {
+                    Optional<FxPair> pairOpt = FxPair.fromInput(payload.symbol());
+                    if (pairOpt.isEmpty() || !cfg.isPairEnabled(pairOpt.get())) break;
+                    FxPair pair = pairOpt.get();
+                    Item item = StockCommand.itemForFxPair(pair);
+                    int have = StockCommand.countItem(player.getInventory(), item);
+                    int qty = payload.quantity() < 0 ? have : payload.quantity();
+                    if (qty <= 0 || have < qty) {
+                        sendFeedback(player, Component.translatable("msg.mc_stock_market.insufficient_gems",
+                                Component.translatable(pair.getTranslationKey()), Math.max(1, qty)), false);
+                        break;
+                    }
+                    StockCommand.removeItems(player.getInventory(), item, qty);
+                    FxPoolState.FxQuote quote = engine.executeFxDeposit(player.getUUID(), player.getName().getString(),
+                            pair, qty, online, cfg);
+                    data.setDirty();
+                    player.level().playSound(null, player.blockPosition(),
+                            SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.0f);
+                    sendFeedback(player, Component.translatable("msg.mc_stock_market.fx_deposit_ok",
+                            qty, Component.translatable(pair.getTranslationKey()),
+                            String.format("%.2f", quote.totalCr()), String.format("%.2f", quote.avgRatePerUnit())), true);
+                }
+                case "FX_WITHDRAW" -> {
+                    Optional<FxPair> pairOpt = FxPair.fromInput(payload.symbol());
+                    if (pairOpt.isEmpty() || !cfg.isPairEnabled(pairOpt.get())) break;
+                    FxPair pair = pairOpt.get();
+                    Item item = StockCommand.itemForFxPair(pair);
+                    int qty = payload.quantity();
+                    if (qty < 0) {
+                        int lo = 0, hi = 576;
+                        while (lo < hi) {
+                            int mid = (lo + hi + 1) / 2;
+                            if (engine.getFxPool(pair).quoteWithdraw(mid, cfg).totalCr() <= acc.getBalance()
+                                    && StockCommand.hasSpaceForItems(player.getInventory(), item, mid)) {
+                                lo = mid;
+                            } else {
+                                hi = mid - 1;
+                            }
+                        }
+                        qty = lo;
+                    }
+                    if (qty <= 0) {
+                        sendFeedback(player, Component.translatable("msg.mc_stock_market.insufficient_balance",
+                                String.format("%.2f", engine.getFxPool(pair).getCurrentAskRate(cfg)),
+                                String.format("%.2f", acc.getBalance())), false);
+                        break;
+                    }
+                    if (!StockCommand.hasSpaceForItems(player.getInventory(), item, qty)) {
+                        sendFeedback(player, Component.translatable("msg.mc_stock_market.inventory_full", qty), false);
+                        break;
+                    }
+                    FxPoolState.FxQuote preview = engine.getFxPool(pair).quoteWithdraw(qty, cfg);
+                    FxPoolState.FxQuote executed = engine.executeFxWithdraw(player.getUUID(), player.getName().getString(),
+                            pair, qty, cfg);
+                    if (executed == null) {
+                        sendFeedback(player, Component.translatable("msg.mc_stock_market.insufficient_balance",
+                                String.format("%.2f", preview.totalCr()), String.format("%.2f", acc.getBalance())), false);
+                        break;
+                    }
+                    StockCommand.giveItems(player.getInventory(), item, qty);
+                    data.setDirty();
+                    player.level().playSound(null, player.blockPosition(),
+                            SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7f, 1.1f);
+                    sendFeedback(player, Component.translatable("msg.mc_stock_market.fx_withdraw_ok",
+                            String.format("%.2f", executed.totalCr()),
+                            qty, Component.translatable(pair.getTranslationKey()),
+                            String.format("%.2f", executed.avgRatePerUnit())), true);
+                }
+                default -> handleExtendedAction(server, player, data, payload, cfg);
+            }
+            MarketTickHandler.checkRankPromotion(player, rankBefore, acc.getRank());
+            syncToPlayer(player, false, 0);
+        });
+    }
+
+    private static void handleExtendedAction(MinecraftServer server, ServerPlayer player,
+                                             StockMarketSavedData data, TradeActionPayload payload, EngineConfig cfg) {
+        MarketEngine engine = data.getEngine();
+        PlayerAccount acc = engine.getOrCreateAccount(player.getUUID(), player.getName().getString(), cfg);
+        double realizedBefore = acc.getRealizedPnl();
+        FinanceService.ActionResult res = null;
+
+        switch (payload.action()) {
+            case "LOAN_BORROW" -> {
+                double limit = FinanceService.getCreditLimit(acc, cfg);
+                double avail = Math.max(0.0, limit - acc.getLoan().getPrincipal());
+                double amt = payload.quantity() < 0 ? avail : payload.quantity();
+                res = FinanceService.borrowLoan(engine, player.getUUID(), player.getName().getString(), amt, cfg);
+            }
+            case "LOAN_REPAY" -> {
+                double amt = payload.quantity() < 0 ? 0.0 : payload.quantity();
+                res = FinanceService.repayLoan(engine, player.getUUID(), player.getName().getString(), amt, cfg);
+            }
+            case "PLACE_ORDER" -> {
+                Optional<StockId> idOpt = StockId.fromCode(payload.symbol());
+                if (idOpt.isEmpty()) return;
+                LimitOrder.OrderType type = payload.auxInt() == 1
+                        ? LimitOrder.OrderType.STOP_LOSS : LimitOrder.OrderType.TAKE_PROFIT;
+                int qty = payload.quantity() < 0 ? acc.getTotalShares(idOpt.get()) : payload.quantity();
+                res = FinanceService.placeLimitOrder(
+                        engine, player.getUUID(), player.getName().getString(),
+                        idOpt.get(), type, payload.auxValue(), qty, cfg);
+            }
+            case "CANCEL_ORDER" -> {
+                try {
+                    UUID oid = UUID.fromString(payload.symbol());
+                    boolean ok = FinanceService.cancelLimitOrder(engine, player.getUUID(), oid);
+                    if (ok) {
+                        sendFeedback(player, Component.translatable("msg.mc_stock_market.order_cancelled"), true);
+                        data.setDirty();
+                    }
+                } catch (IllegalArgumentException ignored) {}
+            }
+            case "OPEN_MARGIN", "OPEN_SHORT" -> {
+                Optional<StockId> idOpt = StockId.fromCode(payload.symbol());
+                if (idOpt.isEmpty()) return;
+                boolean isShort = "OPEN_SHORT".equals(payload.action());
+                int lev = Math.max(1, payload.auxInt());
+                int qty = payload.quantity();
+                if (qty < 0) {
+                    double price = engine.getStock(idOpt.get()).getPrice();
+                    double unitReq = (price / lev) + (price * cfg.buyTaxRate);
+                    qty = (int) Math.floor(acc.getBalance() / Math.max(0.01, unitReq));
+                }
+                res = FinanceService.openLeveragedPosition(
+                        engine, player.getUUID(), player.getName().getString(),
+                        idOpt.get(), isShort, qty, lev, cfg);
+            }
+            case "CLOSE_MARGIN" -> {
+                try {
+                    UUID pid = UUID.fromString(payload.symbol());
+                    res = FinanceService.closeLeveragedPosition(
+                            engine, player.getUUID(), player.getName().getString(), pid, cfg);
+                    if (res.success() && (acc.getRealizedPnl() - realizedBefore) >= 300.0) {
+                        MajorShareholderHandler.spawnCelebrationFirework(player);
+                    }
+                } catch (IllegalArgumentException ignored) {}
+            }
+            case "CLOSE_ALL_MARGIN" -> {
+                res = FinanceService.closeAllLeveragedPositions(
+                        engine, player.getUUID(), player.getName().getString(), cfg);
+                if (res.success() && (acc.getRealizedPnl() - realizedBefore) >= 300.0) {
+                    MajorShareholderHandler.spawnCelebrationFirework(player);
+                }
+            }
+            case "OPEN_FX_LONG", "OPEN_FX_SHORT" -> {
+                Optional<FxPair> pairOpt = FxPair.fromInput(payload.symbol());
+                if (pairOpt.isEmpty()) return;
+                boolean isShort = "OPEN_FX_SHORT".equals(payload.action());
+                int lev = Math.max(1, payload.auxInt());
+                int qty = payload.quantity();
+                if (qty < 0) {
+                    double spot = engine.getFxPool(pairOpt.get()).getCurrentSpotRate(cfg);
+                    double unitReq = (spot / lev) + (spot * 0.002);
+                    qty = (int) Math.floor(acc.getBalance() / Math.max(0.01, unitReq));
+                }
+                res = FinanceService.openFxPosition(
+                        engine, player.getUUID(), player.getName().getString(),
+                        pairOpt.get(), isShort, qty, lev, cfg);
+            }
+            case "CLOSE_FX_POS" -> {
+                try {
+                    UUID pid = UUID.fromString(payload.symbol());
+                    res = FinanceService.closeFxPosition(
+                            engine, player.getUUID(), player.getName().getString(), pid, cfg);
+                    if (res.success() && (acc.getRealizedPnl() - realizedBefore) >= 300.0) {
+                        MajorShareholderHandler.spawnCelebrationFirework(player);
+                    }
+                } catch (IllegalArgumentException ignored) {}
+            }
+            case "CLOSE_ALL_FX_POS" -> {
+                res = FinanceService.closeAllFxPositions(
+                        engine, player.getUUID(), player.getName().getString(), cfg);
+                if (res.success() && (acc.getRealizedPnl() - realizedBefore) >= 300.0) {
+                    MajorShareholderHandler.spawnCelebrationFirework(player);
+                }
+            }
+            default -> handlePhase5Action(server, player, data, payload, cfg);
+        }
+
+        if (res != null) {
+            sendFeedback(player, Component.translatable(res.key(), res.args()), res.success());
+            if (res.success()) {
+                player.level().playSound(null, player.blockPosition(),
+                        SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.15f);
+                data.setDirty();
+            }
+        }
+    }
+
+    private static void handlePhase5Action(MinecraftServer server, ServerPlayer player,
+                                           StockMarketSavedData data, TradeActionPayload payload, EngineConfig cfg) {
+        if ("WITHDRAW_CERT".equals(payload.action())) {
+            Optional<StockId> idOpt = StockId.fromCode(payload.symbol());
+            if (idOpt.isEmpty()) return;
+            var res = EarningsService.withdrawSharesForCertificate(
+                    data.getEngine(), player.getUUID(), player.getName().getString(),
+                    idOpt.get(), payload.quantity(), cfg);
+            sendFeedback(player, Component.translatable(res.key(), res.args()), res.success());
+            if (res.success()) {
+                // Consume 1 blank certificate if the player already holds one in inventory
+                for (int i = 0; i < player.getInventory().items.size(); i++) {
+                    ItemStack invStack = player.getInventory().items.get(i);
+                    if (StockCertificateItem.isBlank(invStack)) {
+                        invStack.shrink(1);
+                        break;
+                    }
+                }
+                ItemStack cert = StockCertificateItem.createCertificate(idOpt.get(), payload.quantity());
+                if (!player.getInventory().add(cert)) {
+                    player.drop(cert, false);
+                }
+                player.level().playSound(null, player.blockPosition(),
+                        SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.8f, 1.1f);
+                data.setDirty();
+            }
+        } else if ("DELIVER_SUPPLY".equals(payload.action())) {
+            Optional<StockId> idOpt = StockId.fromCode(payload.symbol());
+            if (idOpt.isEmpty() || idOpt.get().isIndexFund()) return;
+            StockId id = idOpt.get();
+            MarketEngine engine = data.getEngine();
+            PlayerAccount acc = engine.getOrCreateAccount(player.getUUID(), player.getName().getString(), cfg);
+            acc.checkDailyReset(engine.getMarketTick() / MarketEngine.TICKS_PER_DAY);
+            if (acc.getDailySupplyDeliveries(id) >= CorporateOrderService.MAX_DAILY_DELIVERIES_PER_STOCK) {
+                sendFeedback(player, Component.translatable("msg.mc_stock_market.supply_daily_limit",
+                        id.getCode(), CorporateOrderService.MAX_DAILY_DELIVERIES_PER_STOCK), false);
+                return;
+            }
+            CorporateOrderService.SupplySpec spec = CorporateOrderService.getOrderSpec(id);
+            Item item = itemForSupply(id);
+            int have = StockCommand.countItem(player.getInventory(), item);
+            if (have < spec.requiredQty()) {
+                sendFeedback(player, Component.translatable("msg.mc_stock_market.supply_missing",
+                        spec.requiredQty(), item.getDescription(), have), false);
+                return;
+            }
+            StockCommand.removeItems(player.getInventory(), item, spec.requiredQty());
+            var res = CorporateOrderService.executeDelivery(
+                    engine, player.getUUID(), player.getName().getString(), id, cfg);
+            sendFeedback(player, Component.translatable(res.key(), res.args()), res.success());
+            if (res.success()) {
+                WorldEventListener.showActionBarLink(player, engine, id, spec.sentimentBoost());
+                player.level().playSound(null, player.blockPosition(),
+                        SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6f, 1.3f);
+                data.setDirty();
+            }
+        }
+    }
+}

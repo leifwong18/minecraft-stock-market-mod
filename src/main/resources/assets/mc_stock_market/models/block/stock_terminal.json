@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "mc_stock_market:block/stock_terminal_top",
+    "bottom": "mc_stock_market:block/stock_terminal_bottom",
+    "front": "mc_stock_market:block/stock_terminal_front",
+    "side": "mc_stock_market:block/stock_terminal_side"
+  }
+}

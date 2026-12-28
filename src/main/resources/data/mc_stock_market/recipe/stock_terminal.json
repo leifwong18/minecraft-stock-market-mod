@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BGB",
+    "BPB",
+    "BRB"
+  ],
+  "key": {
+    "B": { "item": "minecraft:iron_block" },
+    "G": { "item": "minecraft:glass" },
+    "R": { "item": "minecraft:redstone_block" },
+    "P": { "item": "mc_stock_market:stock_phone" }
+  },
+  "result": {
+    "id": "mc_stock_market:stock_terminal",
+    "count": 1
+  }
+}

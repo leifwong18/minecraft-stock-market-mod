@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "mc_stock_market:stock_terminal",
+    "mc_stock_market:stock_led_board"
+  ]
+}

@@ -1,0 +1,63 @@
+package com.leif.mcstockmarket.client;
+
+import com.leif.mcstockmarket.network.ModNetwork;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Client-only bridge isolated from common/server classes.
+ */
+public final class ClientHooks {
+    private ClientHooks() {}
+
+    public static void handleMarketSync(CompoundTag snapshot, boolean openScreen, int initialTab) {
+        ClientMarketData.update(snapshot);
+        Minecraft mc = Minecraft.getInstance();
+        if (openScreen) {
+            if (initialTab == ModNetwork.SCREEN_FX) {
+                mc.setScreen(new FxScreen());
+            } else if (initialTab == ModNetwork.SCREEN_LOAN) {
+                mc.setScreen(new LoanScreen());
+            } else if (initialTab == ModNetwork.SCREEN_POSITIONS) {
+                mc.setScreen(new PositionsScreen());
+            } else {
+                mc.setScreen(new StockMarketScreen(initialTab));
+            }
+        } else if (mc.screen instanceof StockMarketScreen screen) {
+            screen.onDataUpdated();
+        } else if (mc.screen instanceof FxScreen fxScreen) {
+            fxScreen.onDataUpdated();
+        } else if (mc.screen instanceof LoanScreen loanScreen) {
+            loanScreen.onDataUpdated();
+        } else if (mc.screen instanceof PositionsScreen posScreen) {
+            posScreen.onDataUpdated();
+        }
+    }
+
+    public static void showToast(String titleKey, String bodyText, boolean warning) {
+        Minecraft mc = Minecraft.getInstance();
+        SystemToast.SystemToastId toastId = warning
+                ? SystemToast.SystemToastId.UNSECURE_SERVER_WARNING
+                : SystemToast.SystemToastId.PERIODIC_NOTIFICATION;
+        Component body = (bodyText.startsWith("rank.") || bodyText.startsWith("msg.")
+                || bodyText.startsWith("toast.") || bodyText.startsWith("stock."))
+                ? Component.translatable(bodyText)
+                : Component.literal(bodyText);
+        mc.getToasts().addToast(SystemToast.multiline(
+                mc,
+                toastId,
+                Component.translatable(titleKey),
+                body
+        ));
+    }
+
+    public static void showGuiFeedback(Component message, boolean success) {
+        ClientMarketData.setFeedback(message, success);
+    }
+
+    public static void openGuideBook() {
+        Minecraft.getInstance().setScreen(new StockGuideBookScreen());
+    }
+}

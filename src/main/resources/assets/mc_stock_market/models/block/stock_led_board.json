@@ -1,0 +1,23 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "front": "mc_stock_market:block/stock_led_board_front",
+    "back": "mc_stock_market:block/stock_led_board_back",
+    "side": "mc_stock_market:block/stock_terminal_bottom",
+    "particle": "mc_stock_market:block/stock_led_board_front"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 14],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": { "texture": "#front" },
+        "south": { "texture": "#back" },
+        "west":  { "texture": "#side" },
+        "east":  { "texture": "#side" },
+        "up":    { "texture": "#side" },
+        "down":  { "texture": "#side" }
+      }
+    }
+  ]
+}

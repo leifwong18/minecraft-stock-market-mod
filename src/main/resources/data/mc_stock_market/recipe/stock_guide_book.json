@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "minecraft:book" },
+    { "item": "minecraft:emerald" }
+  ],
+  "result": {
+    "id": "mc_stock_market:stock_guide_book",
+    "count": 1
+  }
+}

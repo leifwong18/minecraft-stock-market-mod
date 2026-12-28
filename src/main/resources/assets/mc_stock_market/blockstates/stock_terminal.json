@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "mc_stock_market:block/stock_terminal" },
+    "facing=east":  { "model": "mc_stock_market:block/stock_terminal", "y": 90 },
+    "facing=south": { "model": "mc_stock_market:block/stock_terminal", "y": 180 },
+    "facing=west":  { "model": "mc_stock_market:block/stock_terminal", "y": 270 }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "facing=north,powered=false": { "model": "mc_stock_market:block/stock_led_board" },
+    "facing=north,powered=true":  { "model": "mc_stock_market:block/stock_led_board" },
+    "facing=east,powered=false":  { "model": "mc_stock_market:block/stock_led_board", "y": 90 },
+    "facing=east,powered=true":   { "model": "mc_stock_market:block/stock_led_board", "y": 90 },
+    "facing=south,powered=false": { "model": "mc_stock_market:block/stock_led_board", "y": 180 },
+    "facing=south,powered=true":  { "model": "mc_stock_market:block/stock_led_board", "y": 180 },
+    "facing=west,powered=false":  { "model": "mc_stock_market:block/stock_led_board", "y": 270 },
+    "facing=west,powered=true":   { "model": "mc_stock_market:block/stock_led_board", "y": 270 }
+  }
+}

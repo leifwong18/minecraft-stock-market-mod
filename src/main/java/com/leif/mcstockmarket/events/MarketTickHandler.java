@@ -1,0 +1,353 @@
+package com.leif.mcstockmarket.events;
+
+import com.leif.mcstockmarket.core.EngineConfig;
+import com.leif.mcstockmarket.core.FinanceService;
+import com.leif.mcstockmarket.core.LoanState;
+import com.leif.mcstockmarket.core.MarketEngine;
+import com.leif.mcstockmarket.core.NewsEventEngine;
+import com.leif.mcstockmarket.core.PlayerAccount;
+import com.leif.mcstockmarket.core.StockId;
+import com.leif.mcstockmarket.data.StockMarketSavedData;
+import com.leif.mcstockmarket.network.ModNetwork;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.raid.Raid;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+public class MarketTickHandler {
+    private static boolean wasNight = false;
+    private static final Set<Integer> PROCESSED_RAID_IDS = new HashSet<>();
+
+    public static void resetSessionState() {
+        wasNight = false;
+        PROCESSED_RAID_IDS.clear();
+    }
+
+    public static void checkRankPromotion(ServerPlayer player,
+                                          com.leif.mcstockmarket.core.TraderRank before,
+                                          com.leif.mcstockmarket.core.TraderRank after) {
+        if (player == null || before == null || after == null || after.getLevel() <= before.getLevel()) {
+            return;
+        }
+        Component rankName = Component.translatable(after.getTranslationKey());
+        player.sendSystemMessage(Component.translatable("msg.mc_stock_market.rank_up", rankName));
+        player.level().playSound(null, player.blockPosition(),
+                SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.8f, 1.15f);
+        MajorShareholderHandler.spawnCelebrationFirework(player);
+        ModNetwork.sendToast(player, "toast.mc_stock_market.rank_up_title", after.getTranslationKey(), false);
+    }
+
+    public static void onServerTick(ServerTickEvent.Post event) {
+        MinecraftServer server = event.getServer();
+        StockMarketSavedData data = StockMarketSavedData.get(server);
+        MarketEngine engine = data.getEngine();
+        NewsEventEngine newsEngine = data.getNewsEngine();
+        EngineConfig cfg = EngineConfig.fromModConfig();
+
+        engine.advanceTick(1L);
+        long tick = engine.getMarketTick();
+
+        // Check day -> night transition and village raids once per second
+        if (tick % 20L == 0L) {
+            checkWorldPhaseAndRaids(server, engine, cfg, data);
+        }
+
+        // Apply periodic Major Shareholder & Market-to-World reality buffs every 2 seconds
+        if (tick % 40L == 0L) {
+            MajorShareholderHandler.tickPeriodicBuffs(server, engine, cfg);
+        }
+
+        // 1. REAL-TIME LIVE STREAMING (default every 20 ticks = 1 second!):
+        // Smoothly moves live quotes, stretches active rightmost K-line, and syncs open UIs in real time!
+        int liveStep = Math.max(10, cfg.realtimeTickTicks);
+        int candlePeriod = Math.max(liveStep, cfg.candlePeriodTicks);
+        if (tick % candlePeriod == 0L) {
+            int online = Math.max(1, server.getPlayerCount());
+            applyPreSettlementEnvironmentEffects(server, engine, online, cfg);
+
+            List<NewsEventEngine.NewsBroadcast> newsList = newsEngine.onCycleTick(engine, online, cfg);
+            broadcastNews(server, engine, newsList);
+
+            MarketEngine.CycleResult result = engine.stepCycle(cfg);
+            handleCycleEvents(server, engine, result);
+
+            // Live AI Macro Finance briefing every 3 candles (~15s) when no breaking news fired
+            if (newsList.isEmpty() && result.events().isEmpty() && engine.getCycleCount() % 3 == 0) {
+                pushLiveAiBriefing(engine);
+            }
+
+            // Process Limit Orders (online & offline) & Margin Liquidations (online only)
+            processPostSettlementOrdersAndMargin(server, data, cfg);
+
+            // Process Overdue Loan Seizure & Debt Collectors (ONLINE players only)
+            processOnlineOverdueDebtors(server, data, cfg);
+
+            ModNetwork.syncAllOnlinePlayers(server);
+            data.setDirty();
+        } else if (tick % liveStep == 0L) {
+            engine.stepMicroTick(cfg);
+            ModNetwork.syncAllOnlinePlayers(server);
+        }
+
+        // Daily rollover check (every 24000 ticks)
+        long currentDay = tick / MarketEngine.TICKS_PER_DAY;
+        if (currentDay > engine.getLastProcessedDay()) {
+            engine.setLastProcessedDay(currentDay);
+            for (PlayerAccount acc : engine.getAccounts().values()) {
+                acc.checkDailyReset(currentDay);
+            }
+            FinanceService.accrueDailyLoanInterest(engine, currentDay, cfg);
+
+            if (currentDay - engine.getLastEarningsDay() >= cfg.earningsPeriodDays) {
+                engine.setLastEarningsDay(currentDay);
+                runWeeklyDividends(server, data, cfg);
+            }
+            ModNetwork.syncAllOnlinePlayers(server);
+            data.setDirty();
+        }
+    }
+
+    public static void processPostSettlementOrdersAndMargin(MinecraftServer server,
+                                                            StockMarketSavedData data,
+                                                            EngineConfig cfg) {
+        MarketEngine engine = data.getEngine();
+
+        List<FinanceService.OrderTriggerEvent> triggered = FinanceService.processLimitOrders(engine, cfg);
+        for (FinanceService.OrderTriggerEvent ev : triggered) {
+            ServerPlayer player = server.getPlayerList().getPlayer(ev.playerId());
+            if (player != null) {
+                player.sendSystemMessage(Component.translatable("msg.mc_stock_market.order_triggered",
+                        ev.type().name(), ev.stockId().getCode(), ev.sharesSold(),
+                        String.format("%.2f", ev.price()), String.format("%.2f", ev.proceeds()),
+                        String.format("%+.2f", ev.pnl())));
+                player.level().playSound(null, player.blockPosition(),
+                        SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.3f);
+                if (ev.pnl() >= 300.0) {
+                    MajorShareholderHandler.spawnCelebrationFirework(player);
+                }
+            }
+        }
+
+        Set<UUID> onlineIds = new HashSet<>();
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            onlineIds.add(p.getUUID());
+        }
+        List<FinanceService.MarginLiquidationEvent> liqs = FinanceService.processMarginLiquidations(engine, onlineIds, cfg);
+        for (FinanceService.MarginLiquidationEvent ev : liqs) {
+            Component alert = Component.translatable("news.mc_stock_market.margin_liquidated",
+                    ev.playerName(), ev.stockId().getCode(), ev.leverage(),
+                    ev.isShort() ? "SHORT" : "LONG", String.format("%.2f", ev.lostMargin()));
+            engine.setLatestHeadline(alert.getString());
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                p.sendSystemMessage(alert);
+            }
+            ServerPlayer victim = server.getPlayerList().getPlayer(ev.playerId());
+            if (victim != null) {
+                victim.level().playSound(null, victim.blockPosition(),
+                        SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 0.7f, 0.8f);
+                // Real survival consequence: brief 10s Weakness I ("shell-shocked") on margin liquidation
+                victim.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                        net.minecraft.world.effect.MobEffects.WEAKNESS, 200, 0, false, true, true));
+                ModNetwork.sendToast(victim, "toast.mc_stock_market.margin_liq_title",
+                        ev.stockId().getCode() + " -" + String.format("%.1f CR", ev.lostMargin()), true);
+            }
+        }
+
+        List<FinanceService.FxLiquidationEvent> fxLiqs = FinanceService.processFxLiquidations(engine, onlineIds, cfg);
+        for (FinanceService.FxLiquidationEvent ev : fxLiqs) {
+            Component alert = Component.translatable("news.mc_stock_market.margin_liquidated",
+                    ev.playerName(), ev.pair().getCode(), ev.leverage(),
+                    ev.isShort() ? "SHORT" : "LONG", String.format("%.2f", ev.lostMargin()));
+            engine.setLatestHeadline(alert.getString());
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                p.sendSystemMessage(alert);
+            }
+            ServerPlayer victim = server.getPlayerList().getPlayer(ev.playerId());
+            if (victim != null) {
+                victim.level().playSound(null, victim.blockPosition(),
+                        SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 0.7f, 0.8f);
+                victim.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                        net.minecraft.world.effect.MobEffects.WEAKNESS, 200, 0, false, true, true));
+                ModNetwork.sendToast(victim, "toast.mc_stock_market.margin_liq_title",
+                        ev.pair().getCode() + " -" + String.format("%.1f CR", ev.lostMargin()), true);
+            }
+        }
+    }
+
+    private static void processOnlineOverdueDebtors(MinecraftServer server, StockMarketSavedData data, EngineConfig cfg) {
+        MarketEngine engine = data.getEngine();
+        long now = engine.getMarketTick();
+
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            PlayerAccount acc = engine.getAccounts().get(player.getUUID());
+            if (acc == null) continue;
+            LoanState loan = acc.getLoan();
+            if (!loan.isOverdue(now)) continue;
+
+            if (loan.getOverdueSinceTick() < 0L) {
+                loan.setOverdueSinceTick(now);
+            }
+
+            // Seize cash, stocks, and inventory items (exempting stock_phone)
+            DebtEnforcementHandler.enforceSeizureOnPlayer(player, data, cfg);
+
+            // If still in debt after seizure & overdue >= 1 day, spawn Debt Collectors every half-day (12000 ticks)
+            if (loan.hasDebt() && cfg.enableDebtCollectors
+                    && (now - loan.getOverdueSinceTick()) >= MarketEngine.TICKS_PER_DAY
+                    && (now - loan.getLastCollectorTick()) >= (MarketEngine.TICKS_PER_DAY / 2L)) {
+                loan.setLastCollectorTick(now);
+                DebtEnforcementHandler.spawnDebtCollectors(player, engine);
+                data.setDirty();
+            }
+        }
+    }
+
+    public static void runWeeklyDividends(MinecraftServer server, StockMarketSavedData data, EngineConfig cfg) {
+        runWeeklyEarningsAndDividends(server, data, cfg);
+    }
+
+    public static void runWeeklyEarningsAndDividends(MinecraftServer server, StockMarketSavedData data, EngineConfig cfg) {
+        MarketEngine engine = data.getEngine();
+        List<com.leif.mcstockmarket.core.EarningsService.EarningsReport> reports =
+                com.leif.mcstockmarket.core.EarningsService.settleEarningsSeason(engine);
+
+        for (com.leif.mcstockmarket.core.EarningsService.EarningsReport r : reports) {
+            if (r.isBeat() || r.isMiss()) {
+                String key = r.isBeat() ? "news.mc_stock_market.earnings_beat" : "news.mc_stock_market.earnings_miss";
+                Component msg = Component.translatable(key,
+                        r.stockId().getCode(),
+                        String.format("%.1f", r.actualScore()),
+                        String.format("%.1f", r.expectedScore()),
+                        String.format("%+.2f%%", r.gapPct() * 100.0),
+                        String.format("%.2f", r.newPrice()));
+                engine.setLatestHeadline(msg.getString());
+                for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                    player.sendSystemMessage(msg);
+                    if (r.isBeat()) {
+                        player.level().playSound(null, player.blockPosition(),
+                                SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.5f, 1.2f);
+                        ModNetwork.sendToast(player, "toast.mc_stock_market.earnings_beat_title",
+                                r.stockId().getCode() + " " + String.format("%+.1f%%", r.gapPct() * 100.0), false);
+                    }
+                }
+            }
+        }
+
+        List<FinanceService.DividendPayout> payouts = FinanceService.distributeWeeklyDividends(engine, cfg);
+        MajorShareholderHandler.deliverWeeklyDividends(server, payouts);
+    }
+
+    private static void checkWorldPhaseAndRaids(MinecraftServer server, MarketEngine engine,
+                                                EngineConfig cfg, StockMarketSavedData data) {
+        ServerLevel overworld = server.overworld();
+        int online = Math.max(1, server.getPlayerCount());
+        double envMult = engine.resolveAdaptiveMode(online, cfg).getEnvMultiplier();
+
+        long dayTime = overworld.getDayTime() % 24_000L;
+        boolean isNight = dayTime >= 13_000L && dayTime < 23_000L;
+        if (isNight && !wasNight) {
+            engine.injectSystemSentiment(StockId.VAG, +15.0 * envMult, true);
+            int moonPhase = overworld.getMoonPhase();
+            if (moonPhase == 0) {
+                engine.injectSystemSentiment(StockId.IGS, +20.0 * envMult, true);
+                WorldEventListener.checkSystemFlash(server, engine, StockId.IGS, "news.mc_stock_market.event.igs_full_moon");
+            } else if (moonPhase == 4) {
+                engine.injectSystemSentiment(StockId.IGS, -15.0 * envMult, true);
+            }
+            data.setDirty();
+        }
+        wasNight = isNight;
+
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.level() instanceof ServerLevel sl) {
+                Raid raid = sl.getRaidAt(player.blockPosition());
+                if (raid != null && raid.isActive() && PROCESSED_RAID_IDS.add(raid.getId())) {
+                    engine.injectSystemSentiment(StockId.IGS, +45.0 * envMult, true);
+                    WorldEventListener.checkSystemFlash(server, engine, StockId.IGS, "news.mc_stock_market.event.igs_raid");
+                    data.setDirty();
+                }
+            }
+        }
+        if (PROCESSED_RAID_IDS.size() > 64) {
+            PROCESSED_RAID_IDS.clear();
+        }
+    }
+
+    private static void applyPreSettlementEnvironmentEffects(MinecraftServer server, MarketEngine engine,
+                                                             int online, EngineConfig cfg) {
+        ServerLevel overworld = server.overworld();
+        double envMult = engine.resolveAdaptiveMode(online, cfg).getEnvMultiplier();
+
+        if (overworld.isThundering()) {
+            engine.injectSystemSentiment(StockId.RST, -10.0 * envMult, true);
+            WorldEventListener.checkSystemFlash(server, engine, StockId.RST, "news.mc_stock_market.event.rst_thunder");
+        }
+
+        int placed = WorldEventListener.consumeCycleBlocksPlaced();
+        if (placed < 20 && !server.getPlayerList().getPlayers().isEmpty()) {
+            engine.injectSystemSentiment(StockId.BKC, -8.0, true);
+        }
+    }
+
+    public static void pushLiveAiBriefing(MarketEngine engine) {
+        StockId best = StockId.DSM;
+        StockId worst = StockId.DSM;
+        double bestChg = -Double.MAX_VALUE;
+        double worstChg = Double.MAX_VALUE;
+        for (StockId id : StockId.individualStocks()) {
+            double chg = engine.getStock(id).getChangePercent();
+            if (chg > bestChg) { bestChg = chg; best = id; }
+            if (chg < worstChg) { worstChg = chg; worst = id; }
+        }
+        double etfPrice = engine.getStock(StockId.ETF).getPrice();
+        double etfChg = engine.getStock(StockId.ETF).getChangePercent() * 100.0;
+        String key = etfChg >= 0.5 ? "news.mc_stock_market.ai_brief.bull"
+                : (etfChg <= -0.5 ? "news.mc_stock_market.ai_brief.bear" : "news.mc_stock_market.ai_brief.mix");
+        Component msg = Component.translatable(key,
+                String.format("%.1f", etfPrice),
+                String.format("%+.2f%%", etfChg),
+                best.getCode(), String.format("%+.2f%%", bestChg * 100.0),
+                worst.getCode(), String.format("%+.2f%%", worstChg * 100.0));
+        engine.setLatestHeadline(msg.getString());
+    }
+
+    public static void broadcastNews(MinecraftServer server, MarketEngine engine,
+                                     List<NewsEventEngine.NewsBroadcast> broadcasts) {
+        for (NewsEventEngine.NewsBroadcast b : broadcasts) {
+            Component msg = Component.translatable(b.translationKey(), b.args());
+            engine.setLatestHeadline(msg.getString());
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                player.sendSystemMessage(msg);
+                if ("CONFIRM".equals(b.kind()) || "DEBUNK".equals(b.kind())
+                        || "GLOBAL".equals(b.kind()) || "FX".equals(b.kind())) {
+                    player.level().playSound(null, player.blockPosition(),
+                            SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.PLAYERS, 0.5f,
+                            b.sentimentDelta() >= 0 ? 1.3f : 0.7f);
+                }
+            }
+        }
+    }
+
+    public static void handleCycleEvents(MinecraftServer server, MarketEngine engine, MarketEngine.CycleResult result) {
+        for (MarketEngine.CycleEvent ev : result.events()) {
+            Component msg = Component.translatable(ev.translationKey(), ev.args());
+            engine.setLatestHeadline(msg.getString());
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                player.sendSystemMessage(msg);
+                if ("BREAKER_START".equals(ev.type()) || "BANKRUPTCY".equals(ev.type())) {
+                    player.level().playSound(null, player.blockPosition(),
+                            SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.7f, 0.6f);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,30 @@
+package com.leif.mcstockmarket.registry;
+
+import com.leif.mcstockmarket.MCStockMarket;
+import com.leif.mcstockmarket.block.StockLedBoardBlock;
+import com.leif.mcstockmarket.block.StockTerminalBlock;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+public class ModBlocks {
+    public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MCStockMarket.MOD_ID);
+
+    public static final DeferredBlock<StockTerminalBlock> STOCK_TERMINAL = BLOCKS.register("stock_terminal",
+            () -> new StockTerminalBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL)
+                    .strength(3.5f, 6.0f)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()
+                    .lightLevel(state -> 4)));
+
+    public static final DeferredBlock<StockLedBoardBlock> STOCK_LED_BOARD = BLOCKS.register("stock_led_board",
+            () -> new StockLedBoardBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLACK)
+                    .strength(2.0f, 4.0f)
+                    .sound(SoundType.GLASS)
+                    .noOcclusion()
+                    .lightLevel(state -> 12)));
+}

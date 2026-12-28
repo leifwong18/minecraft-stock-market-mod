@@ -1,0 +1,497 @@
+package com.leif.mcstockmarket.data;
+
+import com.leif.mcstockmarket.MCStockMarket;
+import com.leif.mcstockmarket.core.Candle;
+import com.leif.mcstockmarket.core.EngineConfig;
+import com.leif.mcstockmarket.core.FxPair;
+import com.leif.mcstockmarket.core.FxPoolState;
+import com.leif.mcstockmarket.core.HoldingLot;
+import com.leif.mcstockmarket.core.LeveragedPosition;
+import com.leif.mcstockmarket.core.LimitOrder;
+import com.leif.mcstockmarket.core.LoanState;
+import com.leif.mcstockmarket.core.MarketEngine;
+import com.leif.mcstockmarket.core.MarketRegime;
+import com.leif.mcstockmarket.core.PlayerAccount;
+import com.leif.mcstockmarket.core.StockId;
+import com.leif.mcstockmarket.core.StockState;
+import com.leif.mcstockmarket.core.TradeRecord;
+import com.leif.mcstockmarket.core.NewsEventEngine;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.saveddata.SavedData;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+public class StockMarketSavedData extends SavedData {
+    public static final String DATA_NAME = MCStockMarket.MOD_ID + "_state";
+    public static final int CURRENT_SCHEMA_VERSION = 1;
+
+    private static final SavedData.Factory<StockMarketSavedData> FACTORY =
+            new SavedData.Factory<>(StockMarketSavedData::new, StockMarketSavedData::load, null);
+
+    private final MarketEngine engine = new MarketEngine();
+    private final NewsEventEngine newsEngine = new NewsEventEngine();
+
+    public StockMarketSavedData() {
+    }
+
+    public MarketEngine getEngine() {
+        return engine;
+    }
+
+    public NewsEventEngine getNewsEngine() {
+        return newsEngine;
+    }
+
+    public static StockMarketSavedData get(MinecraftServer server) {
+        ServerLevel overworld = server.overworld();
+        return overworld.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.putInt("schema_version", CURRENT_SCHEMA_VERSION);
+        tag.putLong("market_tick", engine.getMarketTick());
+        tag.putInt("cycle_count", engine.getCycleCount());
+        tag.putInt("breaker_remaining", engine.getCircuitBreakerRemainingCycles());
+        tag.putLong("last_processed_day", engine.getLastProcessedDay());
+        tag.putLong("last_earnings_day", engine.getLastEarningsDay());
+        tag.putString("latest_headline", engine.getLatestHeadline());
+
+        // Stocks
+        CompoundTag stocksTag = new CompoundTag();
+        for (Map.Entry<StockId, StockState> entry : engine.getStocks().entrySet()) {
+            StockState s = entry.getValue();
+            CompoundTag st = new CompoundTag();
+            st.putDouble("price", s.getPrice());
+            st.putDouble("prev_price", s.getPrevPrice());
+            st.putDouble("sentiment", s.getSentiment());
+            st.putString("regime", s.getRegime().name());
+            st.putInt("regime_rem", s.getRegimeCyclesRemaining());
+            st.putBoolean("st_status", s.isStStatus());
+            st.putInt("below_st", s.getBelowStThresholdCycles());
+            st.putInt("below_bankrupt", s.getBelowBankruptcyThresholdCycles());
+            st.putDouble("weekly_score", s.getWeeklyEventScore());
+
+            ListTag weeklyList = new ListTag();
+            for (Double w : s.getRecentWeeklyScores()) {
+                CompoundTag wt = new CompoundTag();
+                wt.putDouble("v", w);
+                weeklyList.add(wt);
+            }
+            st.put("recent_weekly", weeklyList);
+            st.put("history", saveCandles(s.getRecentHistory(StockState.MAX_HISTORY)));
+            stocksTag.put(entry.getKey().getCode(), st);
+        }
+        tag.put("stocks", stocksTag);
+
+        // FX Pools
+        CompoundTag fxTag = new CompoundTag();
+        for (Map.Entry<FxPair, FxPoolState> entry : engine.getFxPools().entrySet()) {
+            FxPoolState pool = entry.getValue();
+            CompoundTag pt = new CompoundTag();
+            pt.putDouble("imbalance", pool.getImbalance());
+            pt.putDouble("prev_spot", pool.getPrevSpotRate());
+            pt.put("history", saveCandles(pool.getRecentHistory(FxPoolState.MAX_HISTORY)));
+            fxTag.put(entry.getKey().name(), pt);
+        }
+        tag.put("fx_pools", fxTag);
+
+        // Accounts
+        ListTag accountsList = new ListTag();
+        for (PlayerAccount acc : engine.getAccounts().values()) {
+            CompoundTag at = new CompoundTag();
+            at.putUUID("uuid", acc.getPlayerId());
+            at.putString("name", acc.getLastKnownName());
+            at.putDouble("balance", acc.getBalance());
+            at.putDouble("realized_pnl", acc.getRealizedPnl());
+            at.putLong("penalty_until", acc.getPenaltyTaxUntilTick());
+            at.putLong("last_daily_reset", acc.getLastDailyResetDay());
+            at.putInt("last_broker_tip", acc.getLastBrokerTipCycle());
+            at.putBoolean("received_guide", acc.hasReceivedGuideBook());
+
+            // Daily FX & Daily Supply Orders
+            CompoundTag dailyFxTag = new CompoundTag();
+            for (FxPair pair : FxPair.values()) {
+                dailyFxTag.putInt(pair.name(), acc.getDailyFxDeposited(pair));
+            }
+            at.put("daily_fx", dailyFxTag);
+
+            CompoundTag dailySupplyTag = new CompoundTag();
+            for (StockId id : StockId.values()) {
+                int cnt = acc.getDailySupplyDeliveries(id);
+                if (cnt > 0) dailySupplyTag.putInt(id.getCode(), cnt);
+            }
+            at.put("daily_supply", dailySupplyTag);
+
+            // Holdings
+            CompoundTag holdingsTag = new CompoundTag();
+            for (StockId id : StockId.values()) {
+                List<HoldingLot> lots = acc.getLots(id);
+                if (!lots.isEmpty()) {
+                    ListTag lotList = new ListTag();
+                    for (HoldingLot lot : lots) {
+                        CompoundTag lt = new CompoundTag();
+                        lt.putInt("shares", lot.getShares());
+                        lt.putDouble("cost", lot.getCostPerShare());
+                        lt.putLong("bought", lot.getBoughtTick());
+                        lt.putLong("unlock", lot.getUnlockTick());
+                        lotList.add(lt);
+                    }
+                    holdingsTag.put(id.getCode(), lotList);
+                }
+            }
+            at.put("holdings", holdingsTag);
+
+            // Limit orders
+            ListTag ordersList = new ListTag();
+            for (LimitOrder order : acc.getOrders()) {
+                CompoundTag ot = new CompoundTag();
+                ot.putUUID("id", order.getOrderId());
+                ot.putString("stock", order.getStockId().getCode());
+                ot.putString("type", order.getType().name());
+                ot.putDouble("target", order.getTargetPrice());
+                ot.putInt("shares", order.getShares());
+                ot.putLong("created", order.getCreatedTick());
+                ordersList.add(ot);
+            }
+            at.put("orders", ordersList);
+
+            // Leveraged positions
+            ListTag levList = new ListTag();
+            for (LeveragedPosition pos : acc.getLeveragedPositions()) {
+                CompoundTag lt = new CompoundTag();
+                lt.putUUID("id", pos.getPositionId());
+                lt.putString("stock", pos.getStockId().getCode());
+                lt.putBoolean("short", pos.isShort());
+                lt.putInt("shares", pos.getShares());
+                lt.putInt("leverage", pos.getLeverage());
+                lt.putDouble("entry", pos.getEntryPrice());
+                lt.putDouble("margin", pos.getMargin());
+                lt.putLong("opened", pos.getOpenedTick());
+                levList.add(lt);
+            }
+            at.put("leveraged", levList);
+
+            // FX margin/short positions
+            ListTag fxPosList = new ListTag();
+            for (com.leif.mcstockmarket.core.FxPosition pos : acc.getFxPositions()) {
+                CompoundTag ft = new CompoundTag();
+                ft.putUUID("id", pos.getPositionId());
+                ft.putString("pair", pos.getPair().name());
+                ft.putBoolean("short", pos.isShort());
+                ft.putInt("units", pos.getUnits());
+                ft.putInt("leverage", pos.getLeverage());
+                ft.putDouble("entry", pos.getEntryRate());
+                ft.putDouble("margin", pos.getMargin());
+                ft.putLong("opened", pos.getOpenedTick());
+                fxPosList.add(ft);
+            }
+            at.put("fx_positions", fxPosList);
+
+            // Loan
+            LoanState loan = acc.getLoan();
+            CompoundTag loanTag = new CompoundTag();
+            loanTag.putDouble("principal", loan.getPrincipal());
+            loanTag.putDouble("interest", loan.getAccruedInterest());
+            loanTag.putLong("borrowed", loan.getBorrowedTick());
+            loanTag.putLong("due", loan.getDueTick());
+            loanTag.putLong("last_interest_day", loan.getLastInterestDay());
+            loanTag.putLong("overdue_since", loan.getOverdueSinceTick());
+            loanTag.putLong("last_collector", loan.getLastCollectorTick());
+            at.put("loan", loanTag);
+
+            // Recent trades
+            ListTag tradesList = new ListTag();
+            for (TradeRecord tr : acc.getRecentTrades()) {
+                CompoundTag tt = new CompoundTag();
+                tt.putLong("tick", tr.tick());
+                tt.putString("action", tr.action());
+                tt.putString("symbol", tr.symbol());
+                tt.putInt("qty", tr.quantity());
+                tt.putDouble("price", tr.unitPrice());
+                tt.putDouble("total", tr.totalCr());
+                tt.putDouble("pnl", tr.realizedPnl());
+                tradesList.add(tt);
+            }
+            at.put("trades", tradesList);
+
+            // Offline summaries
+            ListTag offlineList = new ListTag();
+            for (String msg : acc.getPendingOfflineSummary()) {
+                offlineList.add(StringTag.valueOf(msg));
+            }
+            at.put("offline_summary", offlineList);
+
+            accountsList.add(at);
+        }
+        tag.put("accounts", accountsList);
+
+        // NewsEventEngine persistence (active rumors & next scheduled macro news)
+        CompoundTag newsTag = new CompoundTag();
+        newsTag.putInt("cycles_until_news", newsEngine.getCyclesUntilNextNews());
+        newsTag.putString("next_stock", newsEngine.getNextScheduledStock().getCode());
+        newsTag.putBoolean("next_bullish", newsEngine.isNextScheduledBullish());
+        ListTag rumorsList = new ListTag();
+        for (NewsEventEngine.ActiveRumor r : newsEngine.getActiveRumors()) {
+            CompoundTag rt = new CompoundTag();
+            rt.putString("stock", r.stockId().getCode());
+            rt.putBoolean("bullish", r.initialBullish());
+            rt.putBoolean("confirm", r.willConfirm());
+            rt.putInt("tmpl", r.rumorTemplateIndex());
+            rt.putInt("resolve", r.resolveAtCycle());
+            rumorsList.add(rt);
+        }
+        newsTag.put("rumors", rumorsList);
+        tag.put("news_engine", newsTag);
+
+        return tag;
+    }
+
+    public static StockMarketSavedData load(CompoundTag tag, HolderLookup.Provider registries) {
+        StockMarketSavedData data = new StockMarketSavedData();
+        MarketEngine engine = data.engine;
+        EngineConfig cfg = EngineConfig.fromModConfig();
+        try {
+            int schema = tag.contains("schema_version", Tag.TAG_INT) ? tag.getInt("schema_version") : 0;
+            if (schema > CURRENT_SCHEMA_VERSION) {
+                MCStockMarket.LOGGER.warn("Loading newer MC Stock Market schema {} (current {}); applying best-effort fallback.",
+                        schema, CURRENT_SCHEMA_VERSION);
+            }
+            engine.setMarketTick(tag.getLong("market_tick"));
+            engine.setCycleCount(tag.getInt("cycle_count"));
+            engine.setCircuitBreakerRemainingCycles(tag.getInt("breaker_remaining"));
+            engine.setLastProcessedDay(tag.getLong("last_processed_day"));
+            engine.setLastEarningsDay(tag.getLong("last_earnings_day"));
+            engine.setLatestHeadline(tag.getString("latest_headline"));
+
+            // Stocks
+            if (tag.contains("stocks", Tag.TAG_COMPOUND)) {
+                CompoundTag stocksTag = tag.getCompound("stocks");
+                for (StockId id : StockId.values()) {
+                    if (!stocksTag.contains(id.getCode(), Tag.TAG_COMPOUND)) {
+                        continue;
+                    }
+                    CompoundTag st = stocksTag.getCompound(id.getCode());
+                    StockState state = engine.getStock(id);
+                    state.setPrice(st.contains("price") ? st.getDouble("price") : id.getBasePrice());
+                    state.setPrevPrice(st.contains("prev_price") ? st.getDouble("prev_price") : state.getPrice());
+                    state.setSentiment(st.getDouble("sentiment"));
+                    try {
+                        state.setRegime(MarketRegime.valueOf(st.getString("regime")));
+                    } catch (IllegalArgumentException ignored) {
+                        state.setRegime(MarketRegime.SIDEWAYS);
+                    }
+                    state.setRegimeCyclesRemaining(st.contains("regime_rem") ? st.getInt("regime_rem") : 15);
+                    state.setStStatus(st.getBoolean("st_status"));
+                    state.setBelowStThresholdCycles(st.getInt("below_st"));
+                    state.setBelowBankruptcyThresholdCycles(st.getInt("below_bankrupt"));
+                    state.setWeeklyEventScore(st.getDouble("weekly_score"));
+
+                    state.getRecentWeeklyScores().clear();
+                    ListTag weeklyList = st.getList("recent_weekly", Tag.TAG_COMPOUND);
+                    for (int i = 0; i < weeklyList.size(); i++) {
+                        state.pushWeeklyScoreHistory(weeklyList.getCompound(i).getDouble("v"));
+                    }
+
+                    loadCandles(st.getList("history", Tag.TAG_COMPOUND), state.getHistory(), state.getPrice());
+                }
+            }
+
+            // FX Pools
+            if (tag.contains("fx_pools", Tag.TAG_COMPOUND)) {
+                CompoundTag fxTag = tag.getCompound("fx_pools");
+                for (FxPair pair : FxPair.values()) {
+                    if (!fxTag.contains(pair.name(), Tag.TAG_COMPOUND)) {
+                        continue;
+                    }
+                    CompoundTag pt = fxTag.getCompound(pair.name());
+                    FxPoolState pool = engine.getFxPool(pair);
+                    pool.setImbalance(pt.getDouble("imbalance"));
+                    pool.setPrevSpotRate(pt.contains("prev_spot") ? pt.getDouble("prev_spot") : pair.getDefaultBaseRate());
+                    loadCandles(pt.getList("history", Tag.TAG_COMPOUND), pool.getHistory(), pool.getCurrentSpotRate(cfg));
+                }
+            }
+
+            // Accounts
+            ListTag accountsList = tag.getList("accounts", Tag.TAG_COMPOUND);
+            for (int i = 0; i < accountsList.size(); i++) {
+                CompoundTag at = accountsList.getCompound(i);
+                if (!at.hasUUID("uuid")) {
+                    continue;
+                }
+                UUID uuid = at.getUUID("uuid");
+                String name = at.getString("name");
+                double balance = at.contains("balance") ? at.getDouble("balance") : cfg.startingCr;
+                PlayerAccount acc = new PlayerAccount(uuid, name, balance);
+                acc.setRealizedPnl(at.getDouble("realized_pnl"));
+                acc.setPenaltyTaxUntilTick(at.getLong("penalty_until"));
+                acc.setLastDailyResetDay(at.getLong("last_daily_reset"));
+                acc.setLastBrokerTipCycle(at.contains("last_broker_tip") ? at.getInt("last_broker_tip") : -1);
+                acc.setReceivedGuideBook(at.getBoolean("received_guide"));
+
+                CompoundTag dailyFxTag = at.getCompound("daily_fx");
+                for (FxPair pair : FxPair.values()) {
+                    acc.setDailyFxDeposited(pair, dailyFxTag.getInt(pair.name()));
+                }
+
+                CompoundTag dailySupplyTag = at.getCompound("daily_supply");
+                for (StockId id : StockId.values()) {
+                    if (dailySupplyTag.contains(id.getCode())) {
+                        acc.setDailySupplyDeliveries(id, dailySupplyTag.getInt(id.getCode()));
+                    }
+                }
+
+                CompoundTag holdingsTag = at.getCompound("holdings");
+                for (StockId id : StockId.values()) {
+                    if (holdingsTag.contains(id.getCode(), Tag.TAG_LIST)) {
+                        ListTag lotList = holdingsTag.getList(id.getCode(), Tag.TAG_COMPOUND);
+                        for (int j = 0; j < lotList.size(); j++) {
+                            CompoundTag lt = lotList.getCompound(j);
+                            int shares = lt.getInt("shares");
+                            if (shares > 0) {
+                                acc.getLots(id).add(new HoldingLot(
+                                        shares,
+                                        lt.getDouble("cost"),
+                                        lt.getLong("bought"),
+                                        lt.getLong("unlock")
+                                ));
+                            }
+                        }
+                    }
+                }
+
+                ListTag ordersList = at.getList("orders", Tag.TAG_COMPOUND);
+                for (int j = 0; j < ordersList.size(); j++) {
+                    CompoundTag ot = ordersList.getCompound(j);
+                    StockId.fromCode(ot.getString("stock")).ifPresent(sid -> {
+                        try {
+                            LimitOrder.OrderType type = LimitOrder.OrderType.valueOf(ot.getString("type"));
+                            UUID oid = ot.hasUUID("id") ? ot.getUUID("id") : UUID.randomUUID();
+                            acc.getOrders().add(new LimitOrder(oid, sid, type,
+                                    ot.getDouble("target"), ot.getInt("shares"), ot.getLong("created")));
+                        } catch (IllegalArgumentException ignored) {
+                        }
+                    });
+                }
+
+                ListTag levList = at.getList("leveraged", Tag.TAG_COMPOUND);
+                for (int j = 0; j < levList.size(); j++) {
+                    CompoundTag lt = levList.getCompound(j);
+                    StockId.fromCode(lt.getString("stock")).ifPresent(sid -> {
+                        UUID pid = lt.hasUUID("id") ? lt.getUUID("id") : UUID.randomUUID();
+                        acc.getLeveragedPositions().add(new LeveragedPosition(
+                                pid, sid, lt.getBoolean("short"), lt.getInt("shares"),
+                                lt.getInt("leverage"), lt.getDouble("entry"),
+                                lt.getDouble("margin"), lt.getLong("opened")
+                        ));
+                    });
+                }
+
+                ListTag fxPosList = at.getList("fx_positions", Tag.TAG_COMPOUND);
+                for (int j = 0; j < fxPosList.size(); j++) {
+                    CompoundTag ft = fxPosList.getCompound(j);
+                    FxPair.fromInput(ft.getString("pair")).ifPresent(pair -> {
+                        UUID pid = ft.hasUUID("id") ? ft.getUUID("id") : UUID.randomUUID();
+                        acc.getFxPositions().add(new com.leif.mcstockmarket.core.FxPosition(
+                                pid, pair, ft.getBoolean("short"), ft.getInt("units"),
+                                ft.getInt("leverage"), ft.getDouble("entry"),
+                                ft.getDouble("margin"), ft.getLong("opened")
+                        ));
+                    });
+                }
+
+                if (at.contains("loan", Tag.TAG_COMPOUND)) {
+                    CompoundTag loanTag = at.getCompound("loan");
+                    LoanState loan = acc.getLoan();
+                    loan.setPrincipal(loanTag.getDouble("principal"));
+                    loan.setAccruedInterest(loanTag.getDouble("interest"));
+                    loan.setBorrowedTick(loanTag.getLong("borrowed"));
+                    loan.setDueTick(loanTag.getLong("due"));
+                    loan.setLastInterestDay(loanTag.contains("last_interest_day") ? loanTag.getLong("last_interest_day") : -1L);
+                    loan.setOverdueSinceTick(loanTag.contains("overdue_since") ? loanTag.getLong("overdue_since") : -1L);
+                    loan.setLastCollectorTick(loanTag.getLong("last_collector"));
+                }
+
+                ListTag tradesList = at.getList("trades", Tag.TAG_COMPOUND);
+                for (int j = tradesList.size() - 1; j >= 0; j--) {
+                    CompoundTag tt = tradesList.getCompound(j);
+                    acc.addTradeRecord(new TradeRecord(
+                            tt.getLong("tick"), tt.getString("action"), tt.getString("symbol"),
+                            tt.getInt("qty"), tt.getDouble("price"), tt.getDouble("total"), tt.getDouble("pnl")
+                    ));
+                }
+
+                ListTag offlineList = at.getList("offline_summary", Tag.TAG_STRING);
+                for (int j = 0; j < offlineList.size(); j++) {
+                    acc.addOfflineSummary(offlineList.getString(j));
+                }
+
+                engine.getAccounts().put(uuid, acc);
+            }
+
+            // NewsEventEngine persistence
+            if (tag.contains("news_engine", Tag.TAG_COMPOUND)) {
+                CompoundTag nt = tag.getCompound("news_engine");
+                if (nt.contains("cycles_until_news")) {
+                    data.newsEngine.setCyclesUntilNextNews(nt.getInt("cycles_until_news"));
+                }
+                StockId.fromCode(nt.getString("next_stock")).ifPresent(data.newsEngine::setNextScheduledStock);
+                data.newsEngine.setNextScheduledBullish(nt.getBoolean("next_bullish"));
+                data.newsEngine.getActiveRumors().clear();
+                ListTag rumorsList = nt.getList("rumors", Tag.TAG_COMPOUND);
+                for (int i = 0; i < rumorsList.size(); i++) {
+                    CompoundTag rt = rumorsList.getCompound(i);
+                    StockId.fromCode(rt.getString("stock")).ifPresent(sid ->
+                            data.newsEngine.getActiveRumors().add(new NewsEventEngine.ActiveRumor(
+                                    sid, rt.getBoolean("bullish"), rt.getBoolean("confirm"),
+                                    rt.getInt("tmpl"), rt.getInt("resolve"))));
+                }
+            }
+        } catch (Exception e) {
+            MCStockMarket.LOGGER.error("Error loading MC Stock Market SavedData; keeping recovered defaults.", e);
+        }
+        return data;
+    }
+
+    private static ListTag saveCandles(List<Candle> candles) {
+        ListTag list = new ListTag();
+        for (Candle c : candles) {
+            CompoundTag ct = new CompoundTag();
+            ct.putDouble("o", c.open());
+            ct.putDouble("h", c.high());
+            ct.putDouble("l", c.low());
+            ct.putDouble("c", c.close());
+            ct.putDouble("v", c.volume());
+            ct.putLong("t", c.tick());
+            list.add(ct);
+        }
+        return list;
+    }
+
+    private static void loadCandles(ListTag list, java.util.Deque<Candle> target, double fallbackPrice) {
+        target.clear();
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag ct = list.getCompound(i);
+            double o = ct.getDouble("o");
+            double h = ct.getDouble("h");
+            double l = ct.getDouble("l");
+            double c = ct.getDouble("c");
+            double v = ct.getDouble("v");
+            long t = ct.getLong("t");
+            if (Double.isFinite(o) && Double.isFinite(c) && c > 0.0) {
+                target.addLast(new Candle(o, h, l, c, v, t));
+            }
+        }
+        if (target.isEmpty()) {
+            target.addLast(Candle.singlePoint(fallbackPrice, 0L));
+        }
+    }
+}
