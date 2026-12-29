@@ -91,8 +91,8 @@ public class ModConfig {
                 .comment("Base sell stamp duty rate (default 0.008 = 0.8%).")
                 .defineInRange("sell_tax_rate", 0.008, 0.0, 0.30);
         LOCK_PERIODS = builder
-                .comment("Post-buy lock cycles (default 0 = T+0 instant trading, T+1 removed).")
-                .defineInRange("lock_periods", 0, 0, 100);
+                .comment("Post-buy lock cycles (default 0 = T+0 instant trading; replaces legacy lock_periods).")
+                .defineInRange("t0_lock_periods", 0, 0, 100);
         ENABLE_ST_BANKRUPTCY = builder
                 .comment("Enable ST warning and bankruptcy restructuring for low-priced stocks.")
                 .define("enable_st_bankruptcy", true);

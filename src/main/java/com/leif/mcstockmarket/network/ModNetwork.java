@@ -558,18 +558,33 @@ public class ModNetwork {
                     idOpt.get(), payload.quantity(), cfg);
             sendFeedback(player, Component.translatable(res.key(), res.args()), res.success());
             if (res.success()) {
-                // Consume 1 blank certificate if the player already holds one in inventory
-                for (int i = 0; i < player.getInventory().items.size(); i++) {
-                    ItemStack invStack = player.getInventory().items.get(i);
-                    if (StockCertificateItem.isBlank(invStack)) {
-                        invStack.shrink(1);
-                        break;
+                // Consume 1 blank certificate if the player holds one (main inventory or offhand) in non-creative mode
+                if (!player.getAbilities().instabuild) {
+                    boolean consumed = false;
+                    for (int i = 0; i < player.getInventory().items.size(); i++) {
+                        ItemStack invStack = player.getInventory().items.get(i);
+                        if (StockCertificateItem.isBlank(invStack)) {
+                            invStack.shrink(1);
+                            consumed = true;
+                            break;
+                        }
+                    }
+                    if (!consumed) {
+                        for (int i = 0; i < player.getInventory().offhand.size(); i++) {
+                            ItemStack offStack = player.getInventory().offhand.get(i);
+                            if (StockCertificateItem.isBlank(offStack)) {
+                                offStack.shrink(1);
+                                break;
+                            }
+                        }
                     }
                 }
                 ItemStack cert = StockCertificateItem.createCertificate(idOpt.get(), payload.quantity());
                 if (!player.getInventory().add(cert)) {
                     player.drop(cert, false);
                 }
+                player.inventoryMenu.broadcastChanges();
+                player.containerMenu.broadcastChanges();
                 player.level().playSound(null, player.blockPosition(),
                         SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.8f, 1.1f);
                 data.setDirty();

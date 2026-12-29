@@ -58,6 +58,7 @@ public class StockCertificateItem extends Item {
 
         // Case 1: Blank Stock Certificate -> Shift+Right-Click auto-imprints 1 share; Normal Right-Click opens Perks tab!
         if (cert == null || cert.shares() <= 0) {
+            ItemStack returnStack = stack;
             if (!level.isClientSide() && player instanceof ServerPlayer sp && sp.getServer() != null) {
                 StockMarketSavedData data = StockMarketSavedData.get(sp.getServer());
                 MarketEngine engine = data.getEngine();
@@ -81,13 +82,24 @@ public class StockCertificateItem extends Item {
                                 sp.getName().getString(), bestStock, 1, cfg);
                         ModNetwork.sendFeedback(sp, Component.translatable(res.key(), res.args()), res.success());
                         if (res.success()) {
-                            stack.shrink(1);
                             ItemStack issued = createCertificate(bestStock, 1);
-                            if (stack.isEmpty()) {
-                                sp.setItemInHand(hand, issued);
-                            } else if (!sp.getInventory().add(issued)) {
-                                sp.drop(issued, false);
+                            if (sp.getAbilities().instabuild) {
+                                // Creative mode: keep blank cert stack and place glowing issued cert in inventory
+                                if (!sp.getInventory().add(issued)) {
+                                    sp.drop(issued, false);
+                                }
+                            } else {
+                                stack.shrink(1);
+                                if (stack.isEmpty()) {
+                                    // MUST return `issued` from use(); returning the shrunk empty `stack`
+                                    // causes ServerPlayerGameMode.useItem() to overwrite the hand back to AIR!
+                                    sp.setItemInHand(hand, issued);
+                                    returnStack = issued;
+                                } else if (!sp.getInventory().add(issued)) {
+                                    sp.drop(issued, false);
+                                }
                             }
+                            sp.inventoryMenu.broadcastChanges();
                             sp.level().playSound(null, sp.blockPosition(),
                                     SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.8f, 1.15f);
                             data.setDirty();
@@ -100,7 +112,7 @@ public class StockCertificateItem extends Item {
                     ModNetwork.sendFeedback(sp, Component.translatable("msg.mc_stock_market.cert_blank_open"), true);
                 }
             }
-            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+            return InteractionResultHolder.sidedSuccess(returnStack, level.isClientSide());
         }
 
         // Case 2: Issued Stock Certificate -> Redeem into securities account!
@@ -116,6 +128,7 @@ public class StockCertificateItem extends Item {
             ModNetwork.sendFeedback(sp, Component.translatable(res.key(), res.args()), res.success());
             if (res.success()) {
                 stack.shrink(1);
+                sp.inventoryMenu.broadcastChanges();
                 data.setDirty();
                 sp.level().playSound(null, sp.blockPosition(),
                         SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.3f);

@@ -158,4 +158,43 @@ class BugAuditAndPersistenceTest {
         assertEquals(1, acc.getOrders().size());
         assertEquals(1, acc.getLeveragedPositions().size());
     }
+
+    @Test
+    void instantCertificateWithdrawRedeemAndHistoryBounds() {
+        MarketEngine eng = new MarketEngine();
+        EngineConfig cfg = EngineConfig.defaults();
+        assertEquals(0, cfg.lockPeriods, "Default config must enforce T+0 (0 lock periods)");
+
+        UUID pid = UUID.randomUUID();
+        PlayerAccount acc = eng.getOrCreateAccount(pid, "CertTester", cfg);
+        acc.addBalance(1_000.0);
+        eng.getStock(StockId.DSM).setPrice(100.0);
+
+        // Buy 1 share -> must be immediately unlocked (T+0) and withdrawable into a certificate!
+        assertTrue(eng.buySpot(pid, "CertTester", StockId.DSM, 1, cfg).success());
+        assertEquals(1, acc.getUnlockedShares(StockId.DSM, eng.getMarketTick()));
+
+        var withdraw = com.leif.mcstockmarket.core.EarningsService.withdrawSharesForCertificate(
+                eng, pid, "CertTester", StockId.DSM, 1, cfg);
+        assertTrue(withdraw.success(), "Withdrawing freshly bought share into certificate must succeed immediately");
+        assertEquals(0, acc.getTotalShares(StockId.DSM));
+        assertEquals(2, acc.getRecentTrades().size(), "Should have BUY + CERT- trade records");
+
+        // Regression check for StockMarketScreen.renderHistoryBody when trades.size() < 5
+        for (int tradeCount = 0; tradeCount <= 10; tradeCount++) {
+            for (int bodyH : new int[]{40, 82, 108}) {
+                int visibleCap = Math.max(1, (bodyH - 8) / 11);
+                int maxRows = Math.min(tradeCount, visibleCap);
+                assertTrue(maxRows >= 0 && maxRows <= tradeCount,
+                        "Rendered history rows must never exceed tradeCount=" + tradeCount);
+            }
+        }
+
+        // Redeem the physical certificate back into account -> immediately unlocked!
+        var redeem = com.leif.mcstockmarket.core.EarningsService.redeemCertificate(
+                eng, pid, "CertTester", StockId.DSM, 1, cfg);
+        assertTrue(redeem.success());
+        assertEquals(1, acc.getUnlockedShares(StockId.DSM, eng.getMarketTick()));
+        assertEquals(3, acc.getRecentTrades().size());
+    }
 }

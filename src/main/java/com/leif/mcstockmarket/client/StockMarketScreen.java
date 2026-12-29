@@ -873,7 +873,8 @@ public class StockMarketScreen extends Screen {
                     rightX + 8, bodyY + 8, TEXT_MUTED, true);
             return;
         }
-        int maxRows = Math.max(5, Math.min(trades.size(), (bodyHeight() - 8) / 11));
+        int visibleCap = Math.max(1, (bodyHeight() - 8) / 11);
+        int maxRows = Math.min(trades.size(), visibleCap);
         for (int i = 0; i < maxRows; i++) {
             ClientMarketData.TradeEntry t = trades.get(i);
             String line = String.format("%-7s %-6s x%-3d @%6.1f | %7.1f CR %s",
