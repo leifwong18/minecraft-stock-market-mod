@@ -1,11 +1,14 @@
 modLoader="javafml"
 loaderVersion="${loader_version_range}"
 license="${mod_license}"
+issueTrackerURL="https://github.com/leifwong18/minecraft-stock-market-mod/issues"
 
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
+displayURL="https://github.com/leifwong18/minecraft-stock-market-mod"
+logoFile="logo.png"
 authors="${mod_authors}"
 description='''${mod_description}'''
 

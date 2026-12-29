@@ -33,11 +33,54 @@ jobs:
       - name: Build and test mod JAR
         run: ./gradlew test build --no-daemon
 
+      - name: Locate built JAR
+        id: jar
+        run: |
+          JAR_FILE=$(ls build/libs/mc_stock_market-*.jar | grep -v sources | head -n 1)
+          echo "path=$JAR_FILE" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$JAR_FILE")" >> "$GITHUB_OUTPUT"
+
       - name: Upload JAR to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          JAR_FILE: ${{ steps.jar.outputs.path }}
         run: |
-          JAR_FILE=$(ls build/libs/mc_stock_market-*.jar | grep -v sources | head -n 1)
-          echo "Uploading $JAR_FILE to release $TAG"
+          echo "Uploading $JAR_FILE to GitHub Release $TAG"
           gh release upload "$TAG" "$JAR_FILE" --clobber
+
+      - name: Publish JAR to Modrinth (optional when MODRINTH_TOKEN & MODRINTH_PROJECT_ID are configured)
+        if: ${{ secrets.MODRINTH_TOKEN != '' && vars.MODRINTH_PROJECT_ID != '' }}
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          JAR_PATH: ${{ steps.jar.outputs.path }}
+          JAR_NAME: ${{ steps.jar.outputs.name }}
+        run: |
+          VERSION_NUM="${TAG#v}"
+          METADATA=$(jq -n \
+            --arg name "MC Stock Market $TAG" \
+            --arg ver "$VERSION_NUM" \
+            --arg pid "$PROJECT_ID" \
+            --arg fn "$JAR_NAME" \
+            --arg changelog "Released $TAG for Minecraft 1.21.1 (NeoForge). See GitHub Release notes for full details." \
+            '{
+              name: $name,
+              version_number: $ver,
+              changelog: $changelog,
+              dependencies: [],
+              game_versions: ["1.21.1"],
+              version_type: "release",
+              loaders: ["neoforge"],
+              featured: true,
+              project_id: $pid,
+              file_parts: ["file"],
+              primary_file: "file"
+            }')
+          curl -fsSL -X POST "https://api.modrinth.com/v2/version" \
+            -H "Authorization: $MODRINTH_TOKEN" \
+            -H "User-Agent: leifwong18/minecraft-stock-market-mod ($TAG)" \
+            -F "data=$METADATA" \
+            -F "file=@$JAR_PATH;filename=$JAR_NAME;type=application/java-archive"
+          echo "Published $JAR_NAME to Modrinth project $PROJECT_ID!"
