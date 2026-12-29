@@ -49,8 +49,7 @@ jobs:
           echo "Uploading $JAR_FILE to GitHub Release $TAG"
           gh release upload "$TAG" "$JAR_FILE" --clobber
 
-      - name: Publish JAR to Modrinth (optional when MODRINTH_TOKEN & MODRINTH_PROJECT_ID are configured)
-        if: ${{ secrets.MODRINTH_TOKEN != '' && vars.MODRINTH_PROJECT_ID != '' }}
+      - name: Publish JAR to Modrinth (runs automatically when MODRINTH_TOKEN & MODRINTH_PROJECT_ID are configured)
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
@@ -58,6 +57,10 @@ jobs:
           JAR_PATH: ${{ steps.jar.outputs.path }}
           JAR_NAME: ${{ steps.jar.outputs.name }}
         run: |
+          if [ -z "$MODRINTH_TOKEN" ] || [ -z "$PROJECT_ID" ]; then
+            echo "MODRINTH_TOKEN or MODRINTH_PROJECT_ID not set; skipping Modrinth auto-publish."
+            exit 0
+          fi
           VERSION_NUM="${TAG#v}"
           METADATA=$(jq -n \
             --arg name "MC Stock Market $TAG" \
