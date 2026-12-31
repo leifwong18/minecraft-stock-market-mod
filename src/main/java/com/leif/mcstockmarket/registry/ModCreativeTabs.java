@@ -20,8 +20,16 @@ public class ModCreativeTabs {
                         output.accept(ModItems.STOCK_PHONE.get());
                         output.accept(ModItems.STOCK_TERMINAL.get());
                         output.accept(ModItems.STOCK_LED_BOARD.get());
+                        output.accept(ModItems.CR_VENDING_MACHINE.get());
                         output.accept(ModItems.STOCK_CERTIFICATE.get());
                         output.accept(ModItems.STOCK_GUIDE_BOOK.get());
+                        output.accept(ModItems.ANCIENT_STOCK_CERTIFICATE.get());
+                        output.accept(com.leif.mcstockmarket.item.AncientStockCertificateItem.create(1));
+                        output.accept(ModItems.DISTRESSED_JUNK_BOND.get());
+                        output.accept(ModItems.GOLDEN_ABACUS.get());
+                        output.accept(ModItems.INSIDER_POCKET_WATCH.get());
+                        output.accept(ModItems.HEDGING_TALISMAN.get());
+                        output.accept(ModItems.IGS_SECURITY_CONTRACT.get());
                     })
                     .build());
 }

@@ -32,4 +32,9 @@ public class ModDataComponents {
             DATA_COMPONENTS.registerComponentType("certificate_data", builder -> builder
                     .persistent(StockCertificateData.CODEC)
                     .networkSynchronized(StockCertificateData.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> ANCIENT_TIER =
+            DATA_COMPONENTS.registerComponentType("ancient_tier", builder -> builder
+                    .persistent(Codec.INT)
+                    .networkSynchronized(ByteBufCodecs.VAR_INT));
 }

@@ -81,22 +81,48 @@ class NewsAndEventEngineTest {
     }
 
     @Test
-    void brokerTipMatches75PercentAccuracyStatistically() {
-        MarketEngine engine = new MarketEngine(new Random(123L));
-        NewsEventEngine news = new NewsEventEngine(new Random(123L));
-        int accurate = 0;
-        int trials = 1000;
-
+    void brokerTipMatches70BaseAnd85WatchAccuracyStatistically() {
+        NewsEventEngine newsBase = new NewsEventEngine(new Random(123L));
+        int accurateBase = 0;
+        int trials = 2000;
         for (int i = 0; i < trials; i++) {
-            StockId trueStock = news.getNextScheduledStock();
-            boolean trueBullish = news.isNextScheduledBullish();
-            NewsEventEngine.InsiderTip tip = news.generateBrokerTip();
+            StockId trueStock = newsBase.getNextScheduledStock();
+            boolean trueBullish = newsBase.isNextScheduledBullish();
+            NewsEventEngine.InsiderTip tip = newsBase.generateBrokerTip();
             assertEquals(trueStock, tip.stockId());
-            if (tip.predictedBullish() == trueBullish) {
-                accurate++;
+            assertTrue(tip.etaCycles() >= 1);
+            if (tip.predictedBullish() == trueBullish) accurateBase++;
+        }
+        double baseRatio = (double) accurateBase / trials;
+        assertTrue(baseRatio > 0.65 && baseRatio < 0.75, "Base broker tip accuracy should be ~70%, got " + baseRatio);
+
+        NewsEventEngine newsWatch = new NewsEventEngine(new Random(456L));
+        int accurateWatch = 0;
+        for (int i = 0; i < trials; i++) {
+            boolean trueBullish = newsWatch.isNextScheduledBullish();
+            NewsEventEngine.InsiderTip tip = newsWatch.generateBrokerTip(NewsEventEngine.WATCH_TIP_ACCURACY, 0);
+            if (tip.predictedBullish() == trueBullish) accurateWatch++;
+        }
+        double watchRatio = (double) accurateWatch / trials;
+        assertTrue(watchRatio > 0.80 && watchRatio < 0.90, "Pocket Watch tip accuracy should be ~85%, got " + watchRatio);
+
+        // Verify purchasing a scheduled tip locks priority delivery on next countdown completion!
+        MarketEngine eng = new MarketEngine(new Random(77L));
+        NewsEventEngine prio = new NewsEventEngine(new Random(77L));
+        EngineConfig cfg = EngineConfig.defaults();
+        StockId expectedStock = prio.getNextScheduledStock();
+        NewsEventEngine.InsiderTip tip = prio.generateBrokerTip(NewsEventEngine.BASE_TIP_ACCURACY, eng.getCycleCount());
+        assertTrue(prio.isPrioritizeScheduledStockNews());
+        boolean landed = false;
+        for (int c = 0; c < tip.etaCycles() + 1; c++) {
+            eng.advanceTick(cfg.settlementTicks);
+            eng.stepCycle(cfg);
+            for (var b : prio.onCycleTick(eng, 1, cfg)) {
+                if ("MACRO".equals(b.kind()) && b.stockId() == expectedStock) {
+                    landed = true;
+                }
             }
         }
-        double ratio = (double) accurate / trials;
-        assertTrue(ratio > 0.68 && ratio < 0.82, "Broker tip accuracy should be ~75%, got " + ratio);
+        assertTrue(landed, "Prioritized broker-tipped stock headline must land right on ETA");
     }
 }

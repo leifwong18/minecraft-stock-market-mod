@@ -16,6 +16,7 @@ import com.leif.mcstockmarket.core.StockId;
 import com.leif.mcstockmarket.core.StockState;
 import com.leif.mcstockmarket.core.TradeRecord;
 import com.leif.mcstockmarket.core.NewsEventEngine;
+import com.leif.mcstockmarket.core.VendingMarketService;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -38,6 +39,7 @@ public class StockMarketSavedData extends SavedData {
 
     private final MarketEngine engine = new MarketEngine();
     private final NewsEventEngine newsEngine = new NewsEventEngine();
+    private final VendingMarketService vendingMarket = new VendingMarketService();
 
     public StockMarketSavedData() {
     }
@@ -48,6 +50,10 @@ public class StockMarketSavedData extends SavedData {
 
     public NewsEventEngine getNewsEngine() {
         return newsEngine;
+    }
+
+    public VendingMarketService getVendingMarket() {
+        return vendingMarket;
     }
 
     public static StockMarketSavedData get(MinecraftServer server) {
@@ -239,6 +245,7 @@ public class StockMarketSavedData extends SavedData {
         newsTag.putInt("cycles_until_news", newsEngine.getCyclesUntilNextNews());
         newsTag.putString("next_stock", newsEngine.getNextScheduledStock().getCode());
         newsTag.putBoolean("next_bullish", newsEngine.isNextScheduledBullish());
+        newsTag.putBoolean("prioritize_scheduled", newsEngine.isPrioritizeScheduledStockNews());
         ListTag rumorsList = new ListTag();
         for (NewsEventEngine.ActiveRumor r : newsEngine.getActiveRumors()) {
             CompoundTag rt = new CompoundTag();
@@ -251,6 +258,28 @@ public class StockMarketSavedData extends SavedData {
         }
         newsTag.put("rumors", rumorsList);
         tag.put("news_engine", newsTag);
+
+        // VendingMarketService persistence (System Daily Market + Server-Wide Free Market)
+        CompoundTag vmTag = new CompoundTag();
+        vmTag.putLong("rotation_day", vendingMarket.getCurrentRotationDay());
+        vmTag.put("daily_sell", saveVendingOffers(vendingMarket.getDailySellOffers()));
+        vmTag.put("daily_buyback", saveVendingOffers(vendingMarket.getDailyBuybackOffers()));
+        ListTag freeList = new ListTag();
+        for (VendingMarketService.FreeListing fl : vendingMarket.getFreeListings()) {
+            CompoundTag ft = new CompoundTag();
+            ft.putUUID("id", fl.getListingId());
+            ft.putUUID("seller_id", fl.getSellerId());
+            ft.putString("seller_name", fl.getSellerName());
+            ft.putString("item_id", fl.getItemId());
+            ft.putString("display_name", fl.getDisplayName());
+            ft.putInt("count", fl.getCount());
+            ft.putDouble("price", fl.getPriceCr());
+            ft.putLong("created", fl.getCreatedTick());
+            ft.putString("nbt", fl.getSerializedNbt());
+            freeList.add(ft);
+        }
+        vmTag.put("free_listings", freeList);
+        tag.put("vending_market", vmTag);
 
         return tag;
     }
@@ -445,6 +474,7 @@ public class StockMarketSavedData extends SavedData {
                 }
                 StockId.fromCode(nt.getString("next_stock")).ifPresent(data.newsEngine::setNextScheduledStock);
                 data.newsEngine.setNextScheduledBullish(nt.getBoolean("next_bullish"));
+                data.newsEngine.setPrioritizeScheduledStockNews(nt.getBoolean("prioritize_scheduled"));
                 data.newsEngine.getActiveRumors().clear();
                 ListTag rumorsList = nt.getList("rumors", Tag.TAG_COMPOUND);
                 for (int i = 0; i < rumorsList.size(); i++) {
@@ -455,10 +485,70 @@ public class StockMarketSavedData extends SavedData {
                                     rt.getInt("tmpl"), rt.getInt("resolve"))));
                 }
             }
+
+            // VendingMarketService persistence
+            if (tag.contains("vending_market", Tag.TAG_COMPOUND)) {
+                CompoundTag vm = tag.getCompound("vending_market");
+                data.vendingMarket.setCurrentRotationDay(vm.getLong("rotation_day"));
+                loadVendingOffers(vm.getList("daily_sell", Tag.TAG_COMPOUND), data.vendingMarket.getDailySellOffers(), false);
+                loadVendingOffers(vm.getList("daily_buyback", Tag.TAG_COMPOUND), data.vendingMarket.getDailyBuybackOffers(), true);
+                data.vendingMarket.getFreeListings().clear();
+                ListTag freeList = vm.getList("free_listings", Tag.TAG_COMPOUND);
+                for (int i = 0; i < freeList.size(); i++) {
+                    CompoundTag ft = freeList.getCompound(i);
+                    if (!ft.hasUUID("id") || !ft.hasUUID("seller_id")) continue;
+                    data.vendingMarket.getFreeListings().add(new VendingMarketService.FreeListing(
+                            ft.getUUID("id"),
+                            ft.getUUID("seller_id"),
+                            ft.getString("seller_name"),
+                            ft.getString("item_id"),
+                            ft.getString("display_name"),
+                            ft.getInt("count"),
+                            ft.getDouble("price"),
+                            ft.getLong("created"),
+                            ft.getString("nbt")
+                    ));
+                }
+            }
+            data.vendingMarket.ensureDailyRotation(engine.getMarketTick() / MarketEngine.TICKS_PER_DAY);
         } catch (Exception e) {
             MCStockMarket.LOGGER.error("Error loading MC Stock Market SavedData; keeping recovered defaults.", e);
         }
         return data;
+    }
+
+    private static ListTag saveVendingOffers(List<VendingMarketService.DailyOffer> offers) {
+        ListTag list = new ListTag();
+        for (VendingMarketService.DailyOffer o : offers) {
+            CompoundTag ot = new CompoundTag();
+            ot.putString("id", o.getOfferId());
+            ot.putString("item", o.getItemId());
+            ot.putInt("qty", o.getBundleQty());
+            ot.putString("stock", o.getLinkedStock().getCode());
+            ot.putDouble("base", o.getBaseCr());
+            ot.putInt("max", o.getMaxStock());
+            ot.putInt("used", o.getUsedStock());
+            list.add(ot);
+        }
+        return list;
+    }
+
+    private static void loadVendingOffers(ListTag list, List<VendingMarketService.DailyOffer> target, boolean buyback) {
+        target.clear();
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag ot = list.getCompound(i);
+            StockId sid = StockId.fromCode(ot.getString("stock")).orElse(StockId.DSM);
+            target.add(new VendingMarketService.DailyOffer(
+                    ot.getString("id"),
+                    ot.getString("item"),
+                    ot.getInt("qty"),
+                    sid,
+                    ot.getDouble("base"),
+                    ot.getInt("max"),
+                    buyback,
+                    ot.getInt("used")
+            ));
+        }
     }
 
     private static ListTag saveCandles(List<Candle> candles) {

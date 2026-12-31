@@ -1,6 +1,7 @@
 package com.leif.mcstockmarket.registry;
 
 import com.leif.mcstockmarket.MCStockMarket;
+import com.leif.mcstockmarket.block.CrVendingMachineBlock;
 import com.leif.mcstockmarket.block.StockLedBoardBlock;
 import com.leif.mcstockmarket.block.StockTerminalBlock;
 import net.minecraft.world.level.block.SoundType;
@@ -27,4 +28,12 @@ public class ModBlocks {
                     .sound(SoundType.GLASS)
                     .noOcclusion()
                     .lightLevel(state -> 12)));
+
+    public static final DeferredBlock<CrVendingMachineBlock> CR_VENDING_MACHINE = BLOCKS.register("cr_vending_machine",
+            () -> new CrVendingMachineBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.EMERALD)
+                    .strength(3.5f, 6.0f)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()
+                    .lightLevel(state -> 7)));
 }

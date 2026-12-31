@@ -1,10 +1,18 @@
 package com.leif.mcstockmarket.registry;
 
 import com.leif.mcstockmarket.MCStockMarket;
+import com.leif.mcstockmarket.item.AncientStockCertificateItem;
+import com.leif.mcstockmarket.item.DistressedJunkBondItem;
+import com.leif.mcstockmarket.item.GoldenAbacusItem;
+import com.leif.mcstockmarket.item.HedgingTalismanItem;
+import com.leif.mcstockmarket.item.IgsSecurityContractItem;
+import com.leif.mcstockmarket.item.InsiderPocketWatchItem;
 import com.leif.mcstockmarket.item.StockCertificateItem;
+import com.leif.mcstockmarket.item.StockGuideBookItem;
 import com.leif.mcstockmarket.item.StockPhoneItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Rarity;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -20,9 +28,31 @@ public class ModItems {
     public static final DeferredItem<BlockItem> STOCK_LED_BOARD = ITEMS.register("stock_led_board",
             () -> new BlockItem(ModBlocks.STOCK_LED_BOARD.get(), new Item.Properties()));
 
+    public static final DeferredItem<BlockItem> CR_VENDING_MACHINE = ITEMS.register("cr_vending_machine",
+            () -> new BlockItem(ModBlocks.CR_VENDING_MACHINE.get(), new Item.Properties()));
+
     public static final DeferredItem<StockCertificateItem> STOCK_CERTIFICATE = ITEMS.register("stock_certificate",
             () -> new StockCertificateItem(new Item.Properties().stacksTo(16)));
 
-    public static final DeferredItem<com.leif.mcstockmarket.item.StockGuideBookItem> STOCK_GUIDE_BOOK = ITEMS.register("stock_guide_book",
-            () -> new com.leif.mcstockmarket.item.StockGuideBookItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<StockGuideBookItem> STOCK_GUIDE_BOOK = ITEMS.register("stock_guide_book",
+            () -> new StockGuideBookItem(new Item.Properties().stacksTo(1)));
+
+    // v1.7.0 Dungeon Financial Treasures & Relics
+    public static final DeferredItem<AncientStockCertificateItem> ANCIENT_STOCK_CERTIFICATE = ITEMS.register("ancient_stock_certificate",
+            () -> new AncientStockCertificateItem(new Item.Properties().stacksTo(16).rarity(Rarity.RARE)));
+
+    public static final DeferredItem<DistressedJunkBondItem> DISTRESSED_JUNK_BOND = ITEMS.register("distressed_junk_bond",
+            () -> new DistressedJunkBondItem(new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON)));
+
+    public static final DeferredItem<GoldenAbacusItem> GOLDEN_ABACUS = ITEMS.register("golden_abacus",
+            () -> new GoldenAbacusItem(new Item.Properties().durability(45).rarity(Rarity.RARE)));
+
+    public static final DeferredItem<InsiderPocketWatchItem> INSIDER_POCKET_WATCH = ITEMS.register("insider_pocket_watch",
+            () -> new InsiderPocketWatchItem(new Item.Properties().durability(12).rarity(Rarity.RARE)));
+
+    public static final DeferredItem<HedgingTalismanItem> HEDGING_TALISMAN = ITEMS.register("hedging_talisman",
+            () -> new HedgingTalismanItem(new Item.Properties().durability(8).rarity(Rarity.RARE)));
+
+    public static final DeferredItem<IgsSecurityContractItem> IGS_SECURITY_CONTRACT = ITEMS.register("igs_security_contract",
+            () -> new IgsSecurityContractItem(new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON)));
 }

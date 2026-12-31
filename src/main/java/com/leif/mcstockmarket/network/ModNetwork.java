@@ -20,13 +20,20 @@ import com.leif.mcstockmarket.core.StockId;
 import com.leif.mcstockmarket.core.StockState;
 import com.leif.mcstockmarket.core.TradeRecord;
 import com.leif.mcstockmarket.data.StockMarketSavedData;
+import com.leif.mcstockmarket.events.BrokerVillagerHandler;
+import com.leif.mcstockmarket.events.IgsSecurityHandler;
 import com.leif.mcstockmarket.events.MajorShareholderHandler;
 import com.leif.mcstockmarket.events.MarketTickHandler;
 import com.leif.mcstockmarket.events.WorldEventListener;
+import com.leif.mcstockmarket.item.RelicHelper;
 import com.leif.mcstockmarket.item.StockCertificateItem;
+import com.leif.mcstockmarket.core.VendingMarketService;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -48,13 +55,16 @@ public class ModNetwork {
     public static final int SCREEN_FX = 10;
     public static final int SCREEN_LOAN = 11;
     public static final int SCREEN_POSITIONS = 12;
+    public static final int SCREEN_VENDING = 13;
+    public static final int SCREEN_BROKER = 14;
     public static final int SCREEN_BANK = SCREEN_FX;
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar(MCStockMarket.MOD_ID).versioned("2");
+        PayloadRegistrar registrar = event.registrar(MCStockMarket.MOD_ID).versioned("3");
         registrar.playToClient(MarketSyncPayload.TYPE, MarketSyncPayload.STREAM_CODEC, ModNetwork::handleSyncClient);
         registrar.playToClient(MarketToastPayload.TYPE, MarketToastPayload.STREAM_CODEC, ModNetwork::handleToastClient);
         registrar.playToClient(GuiFeedbackPayload.TYPE, GuiFeedbackPayload.STREAM_CODEC, ModNetwork::handleGuiFeedbackClient);
+        registrar.playToClient(CertificateUnsealPayload.TYPE, CertificateUnsealPayload.STREAM_CODEC, ModNetwork::handleCertificateUnsealClient);
         registrar.playToServer(TradeActionPayload.TYPE, TradeActionPayload.STREAM_CODEC, ModNetwork::handleTradeActionServer);
     }
 
@@ -73,6 +83,13 @@ public class ModNetwork {
     private static void handleGuiFeedbackClient(GuiFeedbackPayload payload, IPayloadContext ctx) {
         if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
             ctx.enqueueWork(() -> ClientHooks.showGuiFeedback(payload.message(), payload.success()));
+        }
+    }
+
+    private static void handleCertificateUnsealClient(CertificateUnsealPayload payload, IPayloadContext ctx) {
+        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            ctx.enqueueWork(() -> ClientHooks.openCertificateUnseal(
+                    payload.isBond(), payload.stockCode(), payload.shares(), payload.valueCr(), payload.rarityTier()));
         }
     }
 
@@ -281,7 +298,77 @@ public class ModNetwork {
         }
         root.put("trades", tradesList);
 
+        // v1.7.0 Relics, IGS Security, Broker Desk & Dual-Mode CR Vending Market
+        root.putBoolean("has_abacus", RelicHelper.hasGoldenAbacus(player));
+        root.putBoolean("has_watch", RelicHelper.hasInsiderPocketWatch(player));
+        root.putInt("active_igs_guards", IgsSecurityHandler.countActiveGuards(server, player.getUUID()));
+        root.putBoolean("igs_major", acc.isMajorShareholder(StockId.IGS, engine.getStock(StockId.IGS).getPrice(), engine.getMarketTick()));
+
+        int cdRem = acc.getLastBrokerTipCycle() >= 0
+                ? Math.max(0, BrokerVillagerHandler.TIP_COOLDOWN_CYCLES - (engine.getCycleCount() - acc.getLastBrokerTipCycle()))
+                : 0;
+        root.putInt("broker_tip_cd", cdRem);
+        BrokerVillagerHandler.ActivePlayerTip activeTip = BrokerVillagerHandler.getActiveTip(player.getUUID(), engine.getCycleCount());
+        if (activeTip != null) {
+            int remCycles = Math.max(1, activeTip.targetCycle() - engine.getCycleCount());
+            int etaSec = Math.max(1, (remCycles * cfg.candlePeriodTicks) / 20);
+            root.putString("broker_tip_stock", activeTip.stockCode());
+            root.putBoolean("broker_tip_bull", activeTip.bullish());
+            root.putBoolean("broker_tip_rumor", activeTip.aboutRumor());
+            root.putBoolean("broker_tip_confirm", activeTip.confirm());
+            root.putInt("broker_tip_eta_sec", etaSec);
+            root.putInt("broker_tip_acc", activeTip.accuracyPct());
+        } else {
+            root.putString("broker_tip_stock", "");
+            root.putInt("broker_tip_eta_sec", 0);
+        }
+
+        VendingMarketService vm = data.getVendingMarket();
+        vm.ensureDailyRotation(engine.getMarketTick() / MarketEngine.TICKS_PER_DAY);
+        root.put("vending_sells", encodeVendingOffers(vm.getDailySellOffers(), engine, player));
+        root.put("vending_buys", encodeVendingOffers(vm.getDailyBuybackOffers(), engine, player));
+
+        ListTag freeTag = new ListTag();
+        for (VendingMarketService.FreeListing fl : vm.getFreeListings()) {
+            CompoundTag ft = new CompoundTag();
+            ft.putString("id", fl.getListingId().toString());
+            ft.putString("seller_id", fl.getSellerId().toString());
+            ft.putString("seller_name", fl.getSellerName());
+            ft.putString("item", fl.getItemId());
+            ft.putString("display", fl.getDisplayName());
+            ft.putInt("count", fl.getCount());
+            ft.putDouble("price", fl.getPriceCr());
+            ft.putString("nbt", fl.getSerializedNbt());
+            freeTag.add(ft);
+        }
+        root.put("vending_free", freeTag);
+
         return root;
+    }
+
+    private static ListTag encodeVendingOffers(List<VendingMarketService.DailyOffer> offers,
+                                               MarketEngine engine, ServerPlayer player) {
+        ListTag list = new ListTag();
+        for (VendingMarketService.DailyOffer o : offers) {
+            CompoundTag ot = new CompoundTag();
+            ot.putString("id", o.getOfferId());
+            ot.putString("item", o.getItemId());
+            ot.putInt("qty", o.getBundleQty());
+            ot.putString("stock", o.getLinkedStock().getCode());
+            ot.putDouble("base", o.getBaseCr());
+            ot.putDouble("live", o.computeLivePrice(engine));
+            ot.putInt("rem", o.getRemainingStock());
+            ot.putInt("max", o.getMaxStock());
+            Item item = resolveItem(o.getItemId());
+            ot.putInt("have", item != Items.AIR ? StockCommand.countItem(player.getInventory(), item) : 0);
+            list.add(ot);
+        }
+        return list;
+    }
+
+    private static Item resolveItem(String itemId) {
+        ResourceLocation rl = ResourceLocation.tryParse(itemId);
+        return rl != null ? BuiltInRegistries.ITEM.get(rl) : Items.AIR;
     }
 
     private static ListTag encodeCandles(List<Candle> candles) {
@@ -318,14 +405,17 @@ public class ModNetwork {
                 case "BUY_SPOT" -> {
                     Optional<StockId> idOpt = StockId.fromCode(payload.symbol());
                     if (idOpt.isEmpty()) break;
+                    boolean hasAbacus = RelicHelper.hasGoldenAbacus(player);
+                    if (hasAbacus) cfg.relicFeeMultiplier = RelicHelper.ABACUS_FEE_MULTIPLIER;
                     int qty = payload.quantity();
                     if (qty < 0) {
-                        double unitWithTax = engine.getStock(idOpt.get()).getPrice() * (1.0 + cfg.buyTaxRate);
+                        double unitWithTax = engine.getStock(idOpt.get()).getPrice() * (1.0 + cfg.buyTaxRate * cfg.relicFeeMultiplier);
                         qty = (int) Math.floor(acc.getBalance() / Math.max(0.01, unitWithTax));
                     }
                     MarketEngine.TradeResult res = engine.buySpot(player.getUUID(), player.getName().getString(), idOpt.get(), qty, cfg);
                     sendFeedback(player, Component.translatable(res.messageKey(), res.messageArgs()), res.success());
                     if (res.success()) {
+                        if (hasAbacus) RelicHelper.consumeGoldenAbacus(player);
                         player.level().playSound(null, player.blockPosition(),
                                 SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.1f);
                         data.setDirty();
@@ -334,6 +424,10 @@ public class ModNetwork {
                 case "SELL_SPOT" -> {
                     Optional<StockId> idOpt = StockId.fromCode(payload.symbol());
                     if (idOpt.isEmpty()) break;
+                    boolean hasAbacus = RelicHelper.hasGoldenAbacus(player);
+                    boolean hasTalisman = RelicHelper.hasHedgingTalisman(player);
+                    if (hasAbacus) cfg.relicFeeMultiplier = RelicHelper.ABACUS_FEE_MULTIPLIER;
+                    if (hasTalisman) cfg.relicSecPenaltyMultiplier = RelicHelper.TALISMAN_SEC_MULTIPLIER;
                     int qty = payload.quantity();
                     if (qty < 0) {
                         qty = acc.getUnlockedShares(idOpt.get(), engine.getMarketTick());
@@ -341,12 +435,14 @@ public class ModNetwork {
                     MarketEngine.TradeResult res = engine.sellSpot(player.getUUID(), player.getName().getString(), idOpt.get(), qty, false, cfg);
                     sendFeedback(player, Component.translatable(res.messageKey(), res.messageArgs()), res.success());
                     if (res.success()) {
+                        if (hasAbacus) RelicHelper.consumeGoldenAbacus(player);
                         player.level().playSound(null, player.blockPosition(),
                                 SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.25f);
                         if (res.realizedPnl() >= 300.0) {
                             MajorShareholderHandler.spawnCelebrationFirework(player);
                         }
                         if (res.insiderPenaltyTriggered()) {
+                            if (hasTalisman) RelicHelper.consumeHedgingTalisman(player, 2);
                             Component alert = Component.translatable("news.mc_stock_market.sec_audit",
                                     player.getName().getString(), String.format("%.2f", res.confiscatedProfit()));
                             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
@@ -474,65 +570,91 @@ public class ModNetwork {
             case "OPEN_MARGIN", "OPEN_SHORT" -> {
                 Optional<StockId> idOpt = StockId.fromCode(payload.symbol());
                 if (idOpt.isEmpty()) return;
+                boolean hasAbacus = RelicHelper.hasGoldenAbacus(player);
+                if (hasAbacus) cfg.relicFeeMultiplier = RelicHelper.ABACUS_FEE_MULTIPLIER;
                 boolean isShort = "OPEN_SHORT".equals(payload.action());
                 int lev = Math.max(1, payload.auxInt());
                 int qty = payload.quantity();
                 if (qty < 0) {
                     double price = engine.getStock(idOpt.get()).getPrice();
-                    double unitReq = (price / lev) + (price * cfg.buyTaxRate);
+                    double unitReq = (price / lev) + (price * cfg.buyTaxRate * cfg.relicFeeMultiplier);
                     qty = (int) Math.floor(acc.getBalance() / Math.max(0.01, unitReq));
                 }
                 res = FinanceService.openLeveragedPosition(
                         engine, player.getUUID(), player.getName().getString(),
                         idOpt.get(), isShort, qty, lev, cfg);
+                if (res.success() && hasAbacus) RelicHelper.consumeGoldenAbacus(player);
             }
             case "CLOSE_MARGIN" -> {
                 try {
+                    boolean hasAbacus = RelicHelper.hasGoldenAbacus(player);
+                    if (hasAbacus) cfg.relicFeeMultiplier = RelicHelper.ABACUS_FEE_MULTIPLIER;
                     UUID pid = UUID.fromString(payload.symbol());
                     res = FinanceService.closeLeveragedPosition(
                             engine, player.getUUID(), player.getName().getString(), pid, cfg);
-                    if (res.success() && (acc.getRealizedPnl() - realizedBefore) >= 300.0) {
-                        MajorShareholderHandler.spawnCelebrationFirework(player);
+                    if (res.success()) {
+                        if (hasAbacus) RelicHelper.consumeGoldenAbacus(player);
+                        if ((acc.getRealizedPnl() - realizedBefore) >= 300.0) {
+                            MajorShareholderHandler.spawnCelebrationFirework(player);
+                        }
                     }
                 } catch (IllegalArgumentException ignored) {}
             }
             case "CLOSE_ALL_MARGIN" -> {
+                boolean hasAbacus = RelicHelper.hasGoldenAbacus(player);
+                if (hasAbacus) cfg.relicFeeMultiplier = RelicHelper.ABACUS_FEE_MULTIPLIER;
                 res = FinanceService.closeAllLeveragedPositions(
                         engine, player.getUUID(), player.getName().getString(), cfg);
-                if (res.success() && (acc.getRealizedPnl() - realizedBefore) >= 300.0) {
-                    MajorShareholderHandler.spawnCelebrationFirework(player);
+                if (res.success()) {
+                    if (hasAbacus) RelicHelper.consumeGoldenAbacus(player);
+                    if ((acc.getRealizedPnl() - realizedBefore) >= 300.0) {
+                        MajorShareholderHandler.spawnCelebrationFirework(player);
+                    }
                 }
             }
             case "OPEN_FX_LONG", "OPEN_FX_SHORT" -> {
                 Optional<FxPair> pairOpt = FxPair.fromInput(payload.symbol());
                 if (pairOpt.isEmpty()) return;
+                boolean hasAbacus = RelicHelper.hasGoldenAbacus(player);
+                if (hasAbacus) cfg.relicFeeMultiplier = RelicHelper.ABACUS_FEE_MULTIPLIER;
                 boolean isShort = "OPEN_FX_SHORT".equals(payload.action());
                 int lev = Math.max(1, payload.auxInt());
                 int qty = payload.quantity();
                 if (qty < 0) {
                     double spot = engine.getFxPool(pairOpt.get()).getCurrentSpotRate(cfg);
-                    double unitReq = (spot / lev) + (spot * 0.002);
+                    double unitReq = (spot / lev) + (spot * 0.002 * cfg.relicFeeMultiplier);
                     qty = (int) Math.floor(acc.getBalance() / Math.max(0.01, unitReq));
                 }
                 res = FinanceService.openFxPosition(
                         engine, player.getUUID(), player.getName().getString(),
                         pairOpt.get(), isShort, qty, lev, cfg);
+                if (res.success() && hasAbacus) RelicHelper.consumeGoldenAbacus(player);
             }
             case "CLOSE_FX_POS" -> {
                 try {
+                    boolean hasAbacus = RelicHelper.hasGoldenAbacus(player);
+                    if (hasAbacus) cfg.relicFeeMultiplier = RelicHelper.ABACUS_FEE_MULTIPLIER;
                     UUID pid = UUID.fromString(payload.symbol());
                     res = FinanceService.closeFxPosition(
                             engine, player.getUUID(), player.getName().getString(), pid, cfg);
-                    if (res.success() && (acc.getRealizedPnl() - realizedBefore) >= 300.0) {
-                        MajorShareholderHandler.spawnCelebrationFirework(player);
+                    if (res.success()) {
+                        if (hasAbacus) RelicHelper.consumeGoldenAbacus(player);
+                        if ((acc.getRealizedPnl() - realizedBefore) >= 300.0) {
+                            MajorShareholderHandler.spawnCelebrationFirework(player);
+                        }
                     }
                 } catch (IllegalArgumentException ignored) {}
             }
             case "CLOSE_ALL_FX_POS" -> {
+                boolean hasAbacus = RelicHelper.hasGoldenAbacus(player);
+                if (hasAbacus) cfg.relicFeeMultiplier = RelicHelper.ABACUS_FEE_MULTIPLIER;
                 res = FinanceService.closeAllFxPositions(
                         engine, player.getUUID(), player.getName().getString(), cfg);
-                if (res.success() && (acc.getRealizedPnl() - realizedBefore) >= 300.0) {
-                    MajorShareholderHandler.spawnCelebrationFirework(player);
+                if (res.success()) {
+                    if (hasAbacus) RelicHelper.consumeGoldenAbacus(player);
+                    if ((acc.getRealizedPnl() - realizedBefore) >= 300.0) {
+                        MajorShareholderHandler.spawnCelebrationFirework(player);
+                    }
                 }
             }
             default -> handlePhase5Action(server, player, data, payload, cfg);
@@ -619,6 +741,163 @@ public class ModNetwork {
                         SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6f, 1.3f);
                 data.setDirty();
             }
+        } else {
+            handleV170Action(server, player, data, payload, cfg);
         }
+    }
+
+    private static void handleV170Action(MinecraftServer server, ServerPlayer player,
+                                         StockMarketSavedData data, TradeActionPayload payload, EngineConfig cfg) {
+        MarketEngine engine = data.getEngine();
+        VendingMarketService vm = data.getVendingMarket();
+        switch (payload.action()) {
+            case "BROKER_TIP_CR" -> BrokerVillagerHandler.handleBuyInsiderTip(server, player, true);
+            case "BROKER_TIP_EMR" -> BrokerVillagerHandler.handleBuyInsiderTip(server, player, false);
+            case "BROKER_BUY_ITEM" -> BrokerVillagerHandler.handleBrokerBuyItem(server, player, payload.symbol());
+            case "HIRE_IGS_STD" -> IgsSecurityHandler.hireWithCr(player, false);
+            case "HIRE_IGS_ELITE" -> IgsSecurityHandler.hireWithCr(player, true);
+            case "VENDING_SYS_BUY" -> {
+                VendingMarketService.DailyOffer offer = vm.findSellOffer(payload.symbol());
+                if (offer == null) {
+                    sendFeedback(player, Component.translatable("msg.mc_stock_market.vending.offer_expired"), false);
+                    return;
+                }
+                Item item = resolveItem(offer.getItemId());
+                if (item == Items.AIR) return;
+                if (!StockCommand.hasSpaceForItems(player.getInventory(), item, offer.getBundleQty())) {
+                    sendFeedback(player, Component.translatable("msg.mc_stock_market.inventory_full", offer.getBundleQty()), false);
+                    return;
+                }
+                var res = vm.buyFromSystem(engine, player.getUUID(), player.getName().getString(), offer.getOfferId(), cfg);
+                sendFeedback(player, Component.translatable(res.key(), res.args()), res.success());
+                if (res.success()) {
+                    StockCommand.giveItems(player.getInventory(), item, offer.getBundleQty());
+                    player.inventoryMenu.broadcastChanges();
+                    player.level().playSound(null, player.blockPosition(),
+                            SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7f, 1.15f);
+                    data.setDirty();
+                    syncAllOnlinePlayers(server);
+                }
+            }
+            case "VENDING_SYS_SELL" -> {
+                VendingMarketService.DailyOffer offer = vm.findBuybackOffer(payload.symbol());
+                if (offer == null) {
+                    sendFeedback(player, Component.translatable("msg.mc_stock_market.vending.offer_expired"), false);
+                    return;
+                }
+                Item item = resolveItem(offer.getItemId());
+                if (item == Items.AIR) return;
+                int have = StockCommand.countItem(player.getInventory(), item);
+                if (have < offer.getBundleQty()) {
+                    sendFeedback(player, Component.translatable("msg.mc_stock_market.supply_missing",
+                            offer.getBundleQty(), item.getDescription(), have), false);
+                    return;
+                }
+                var res = vm.sellToSystem(engine, player.getUUID(), player.getName().getString(), offer.getOfferId(), cfg);
+                sendFeedback(player, Component.translatable(res.key(), res.args()), res.success());
+                if (res.success()) {
+                    StockCommand.removeItems(player.getInventory(), item, offer.getBundleQty());
+                    player.inventoryMenu.broadcastChanges();
+                    player.level().playSound(null, player.blockPosition(),
+                            SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.2f);
+                    data.setDirty();
+                    syncAllOnlinePlayers(server);
+                }
+            }
+            case "VENDING_FREE_LIST" -> {
+                ItemStack held = player.getMainHandItem();
+                if (held.isEmpty()) {
+                    sendFeedback(player, Component.translatable("msg.mc_stock_market.vending.hold_item"), false);
+                    return;
+                }
+                String itemId = BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
+                String displayName = held.getHoverName().getString();
+                int count = held.getCount();
+                String snbt = held.save(server.registryAccess(), new CompoundTag()).toString();
+                var res = vm.createFreeListing(player.getUUID(), player.getName().getString(),
+                        itemId, displayName, count, payload.auxValue(), engine.getMarketTick(), snbt);
+                sendFeedback(player, Component.translatable(res.key(), res.args()), res.success());
+                if (res.success()) {
+                    player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    player.inventoryMenu.broadcastChanges();
+                    player.level().playSound(null, player.blockPosition(),
+                            SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.15f);
+                    data.setDirty();
+                    syncAllOnlinePlayers(server);
+                }
+            }
+            case "VENDING_FREE_BUY" -> {
+                UUID lid;
+                try {
+                    lid = UUID.fromString(payload.symbol());
+                } catch (IllegalArgumentException e) {
+                    return;
+                }
+                VendingMarketService.FreeListing preview = vm.findFreeListing(lid);
+                if (preview == null) {
+                    sendFeedback(player, Component.translatable("msg.mc_stock_market.vending.listing_gone"), false);
+                    return;
+                }
+                ServerPlayer sellerOnline = server.getPlayerList().getPlayer(preview.getSellerId());
+                var outcome = vm.buyFreeListing(engine, player.getUUID(), player.getName().getString(),
+                        lid, sellerOnline != null, cfg);
+                sendFeedback(player, Component.translatable(outcome.key(), outcome.args()), outcome.success());
+                if (outcome.success() && outcome.listing() != null) {
+                    ItemStack delivered = deserializeStack(server, outcome.listing().getSerializedNbt(),
+                            outcome.listing().getItemId(), outcome.listing().getCount());
+                    if (!player.getInventory().add(delivered)) {
+                        player.drop(delivered, false);
+                    }
+                    player.inventoryMenu.broadcastChanges();
+                    player.level().playSound(null, player.blockPosition(),
+                            SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.65f, 1.25f);
+                    if (sellerOnline != null) {
+                        sellerOnline.sendSystemMessage(Component.translatable("msg.mc_stock_market.vending.free_sold_notify",
+                                outcome.listing().getDisplayName(), outcome.listing().getCount(),
+                                String.format("%.2f", outcome.sellerNetCr()), player.getName().getString()));
+                        sellerOnline.level().playSound(null, sellerOnline.blockPosition(),
+                                SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.3f);
+                    }
+                    data.setDirty();
+                    syncAllOnlinePlayers(server);
+                }
+            }
+            case "VENDING_FREE_CANCEL" -> {
+                UUID lid;
+                try {
+                    lid = UUID.fromString(payload.symbol());
+                } catch (IllegalArgumentException e) {
+                    return;
+                }
+                VendingMarketService.FreeListing cancelled = vm.cancelFreeListing(player.getUUID(), lid, player.hasPermissions(2));
+                if (cancelled == null) {
+                    sendFeedback(player, Component.translatable("msg.mc_stock_market.vending.listing_gone"), false);
+                    return;
+                }
+                ItemStack returned = deserializeStack(server, cancelled.getSerializedNbt(),
+                        cancelled.getItemId(), cancelled.getCount());
+                if (!player.getInventory().add(returned)) {
+                    player.drop(returned, false);
+                }
+                player.inventoryMenu.broadcastChanges();
+                sendFeedback(player, Component.translatable("msg.mc_stock_market.vending.cancel_ok",
+                        cancelled.getDisplayName(), cancelled.getCount()), true);
+                data.setDirty();
+                syncAllOnlinePlayers(server);
+            }
+            default -> {}
+        }
+    }
+
+    private static ItemStack deserializeStack(MinecraftServer server, String snbt, String fallbackId, int count) {
+        if (snbt != null && !snbt.isBlank()) {
+            try {
+                CompoundTag parsed = TagParser.parseTag(snbt);
+                ItemStack stack = ItemStack.parseOptional(server.registryAccess(), parsed);
+                if (!stack.isEmpty()) return stack;
+            } catch (Exception ignored) {}
+        }
+        Item item = resolveItem(fallbackId);
+        return item != Items.AIR ? new ItemStack(item, Math.max(1, count)) : ItemStack.EMPTY;
     }
 }

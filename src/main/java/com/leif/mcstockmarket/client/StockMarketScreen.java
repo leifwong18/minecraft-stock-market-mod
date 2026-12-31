@@ -333,13 +333,26 @@ public class StockMarketScreen extends Screen {
 
         int certY = bodyY + Math.min(66, bodyHeight() - 17);
         int startX = rightX + 26;
-        int bw = Math.min(126, (rightW - 34) / 2);
-        addRenderableWidget(Button.builder(Component.translatable("gui.mc_stock_market.btn.cert_1"),
-                b -> sendAction("WITHDRAW_CERT", stock.code(), 1, 0.0, 0)
-        ).bounds(startX, certY, bw, 15).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.mc_stock_market.btn.cert_10"),
-                b -> sendAction("WITHDRAW_CERT", stock.code(), 10, 0.0, 0)
-        ).bounds(startX + bw + 4, certY, bw, 15).build());
+        if ("IGS".equalsIgnoreCase(stock.code())) {
+            int bw = Math.min(86, (rightW - 38) / 3);
+            addRenderableWidget(Button.builder(Component.translatable("gui.mc_stock_market.btn.cert_1"),
+                    b -> sendAction("WITHDRAW_CERT", stock.code(), 1, 0.0, 0)
+            ).bounds(startX, certY, bw, 15).build());
+            addRenderableWidget(Button.builder(Component.translatable("gui.mc_stock_market.btn.cert_10"),
+                    b -> sendAction("WITHDRAW_CERT", stock.code(), 10, 0.0, 0)
+            ).bounds(startX + bw + 3, certY, bw, 15).build());
+            addRenderableWidget(Button.builder(Component.translatable("gui.mc_stock_market.btn.hire_igs_quick"),
+                    b -> sendAction("HIRE_IGS_STD", "IGS", 1, 0.0, 0)
+            ).bounds(startX + (bw + 3) * 2, certY, bw, 15).build());
+        } else {
+            int bw = Math.min(126, (rightW - 34) / 2);
+            addRenderableWidget(Button.builder(Component.translatable("gui.mc_stock_market.btn.cert_1"),
+                    b -> sendAction("WITHDRAW_CERT", stock.code(), 1, 0.0, 0)
+            ).bounds(startX, certY, bw, 15).build());
+            addRenderableWidget(Button.builder(Component.translatable("gui.mc_stock_market.btn.cert_10"),
+                    b -> sendAction("WITHDRAW_CERT", stock.code(), 10, 0.0, 0)
+            ).bounds(startX + bw + 4, certY, bw, 15).build());
+        }
     }
 
     private void sendAction(String action, String symbol, int qty, double auxVal, int auxInt) {

@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "entries": [
+    "mc_stock_market:dungeon_standard_loot",
+    "mc_stock_market:dungeon_high_tier_loot"
+  ]
+}

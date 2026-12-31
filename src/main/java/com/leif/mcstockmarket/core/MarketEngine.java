@@ -610,7 +610,7 @@ public class MarketEngine {
         PlayerAccount acc = getOrCreateAccount(playerId, playerName, cfg);
         double price = stock.getPrice();
         double gross = price * shares;
-        double tax = gross * cfg.buyTaxRate;
+        double tax = gross * cfg.buyTaxRate * Math.max(0.1, cfg.relicFeeMultiplier);
         double totalCost = gross + tax;
 
         if (acc.getBalance() + 1e-6 < totalCost) {
@@ -656,7 +656,7 @@ public class MarketEngine {
         double price = stock.getPrice();
         double gross = price * shares;
 
-        double sellTaxRate = cfg.sellTaxRate * acc.getRank().getSellTaxMultiplier();
+        double sellTaxRate = cfg.sellTaxRate * acc.getRank().getSellTaxMultiplier() * Math.max(0.1, cfg.relicFeeMultiplier);
         double tax = gross * sellTaxRate;
         double netProceeds = gross - tax;
 
@@ -686,7 +686,7 @@ public class MarketEngine {
 
         // Gentle Balanced SEC Windfall Tax: normal survival swings (<= 400 CR profit) are 100% penalty-free!
         // Only triggers on extreme single-player self-pump windfalls (>400 CR profit & >=80% self sentiment),
-        // charging a mild 25% adjustment tax (no 80% confiscation, no 10-minute penalty lock).
+        // charging a mild 25% adjustment tax (halved to 12.5% with Hedging Talisman).
         long insiderWindowTicks = 6L * cfg.candlePeriodTicks;
         if (!bypassLock && !stockId.isIndexFund() && realizedPnl > 400.0
                 && (marketTick - newestSoldBuyTick) <= insiderWindowTicks) {
@@ -694,7 +694,7 @@ public class MarketEngine {
             double totalMag = Math.max(1e-6, totalCycleSentimentMagnitude.getOrDefault(stockId, 0.0));
             if (selfSent >= 25.0 && (selfSent / totalMag) >= 0.80) {
                 insiderTriggered = true;
-                confiscated = realizedPnl * 0.25;
+                confiscated = realizedPnl * 0.25 * Math.max(0.1, cfg.relicSecPenaltyMultiplier);
                 netProceeds -= confiscated;
                 realizedPnl -= confiscated;
             }

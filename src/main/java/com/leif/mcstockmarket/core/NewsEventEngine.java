@@ -34,10 +34,11 @@ public class NewsEventEngine {
 
     private final List<ActiveRumor> activeRumors = new ArrayList<>();
     private final Random random;
-    // Start rapidly (2 cycles = ~6s in real-time mode) so the AI Macro ticker comes alive immediately!
+    // Start rapidly (2 cycles) so the AI Macro ticker comes alive immediately!
     private int cyclesUntilNextNews = 2;
     private StockId nextScheduledStock = StockId.DSM;
     private boolean nextScheduledBullish = true;
+    private boolean prioritizeScheduledStockNews = false;
 
     public NewsEventEngine() {
         this(new Random());
@@ -76,6 +77,14 @@ public class NewsEventEngine {
 
     public void setCyclesUntilNextNews(int cycles) {
         this.cyclesUntilNextNews = Math.max(1, cycles);
+    }
+
+    public boolean isPrioritizeScheduledStockNews() {
+        return prioritizeScheduledStockNews;
+    }
+
+    public void setPrioritizeScheduledStockNews(boolean prioritize) {
+        this.prioritizeScheduledStockNews = prioritize;
     }
 
     private void rollNextForecast() {
@@ -126,18 +135,25 @@ public class NewsEventEngine {
             int jitter = Math.max(1, interval / 4);
             cyclesUntilNextNews = Math.max(2, interval - jitter + random.nextInt(jitter * 2 + 1));
 
-            double roll = random.nextDouble();
-            if (roll < 0.24) {
-                // Global Macro Economy Event (moves ALL stocks + FX!)
-                broadcasts.add(triggerGlobalMacroNews(engine));
-            } else if (roll < 0.40) {
-                // Central Bank FX Shock Event (moves FX pool + linked stock!)
-                broadcasts.add(triggerFxNews(engine));
-            } else {
-                // Sector Breaking News or Two-Stage Rumor for nextScheduledStock
-                boolean asRumor = random.nextDouble() < 0.38;
-                broadcasts.add(triggerNewsForStock(engine, nextScheduledStock, nextScheduledBullish, asRumor));
+            if (prioritizeScheduledStockNews) {
+                // Guaranteed on-time landing for a player-purchased broker tip!
+                prioritizeScheduledStockNews = false;
+                broadcasts.add(triggerNewsForStock(engine, nextScheduledStock, nextScheduledBullish, false));
                 rollNextForecast();
+            } else {
+                double roll = random.nextDouble();
+                if (roll < 0.24) {
+                    // Global Macro Economy Event (moves ALL stocks + FX!)
+                    broadcasts.add(triggerGlobalMacroNews(engine));
+                } else if (roll < 0.40) {
+                    // Central Bank FX Shock Event (moves FX pool + linked stock!)
+                    broadcasts.add(triggerFxNews(engine));
+                } else {
+                    // Sector Breaking News or Two-Stage Rumor for nextScheduledStock
+                    boolean asRumor = random.nextDouble() < 0.38;
+                    broadcasts.add(triggerNewsForStock(engine, nextScheduledStock, nextScheduledBullish, asRumor));
+                    rollNextForecast();
+                }
             }
         }
 
@@ -217,21 +233,37 @@ public class NewsEventEngine {
         }
     }
 
+    public static final double BASE_TIP_ACCURACY = 0.70;
+    public static final double WATCH_TIP_ACCURACY = 0.85;
+
     /**
-     * Produces a 75%-accurate insider tip for the Securities Broker NPC.
+     * Produces a 70%-accurate insider tip (default without Insider Pocket Watch).
      */
     public InsiderTip generateBrokerTip() {
-        boolean truthful = random.nextDouble() < 0.75;
+        return generateBrokerTip(BASE_TIP_ACCURACY, 0);
+    }
+
+    /**
+     * Produces an insider tip with configurable accuracy (70% base, 85% with Insider Pocket Watch)
+     * and exact ETA cycles until landing.
+     */
+    public InsiderTip generateBrokerTip(double accuracy, int currentCycle) {
+        double clampedAcc = Math.max(0.50, Math.min(0.95, accuracy));
+        boolean truthful = random.nextDouble() < clampedAcc;
         if (!activeRumors.isEmpty()) {
             ActiveRumor rumor = activeRumors.get(0);
             boolean realFinalBullish = rumor.willConfirm() ? rumor.initialBullish() : !rumor.initialBullish();
             boolean reportedBullish = truthful ? realFinalBullish : !realFinalBullish;
             boolean reportedConfirm = truthful ? rumor.willConfirm() : !rumor.willConfirm();
-            return new InsiderTip(true, rumor.stockId(), reportedBullish, reportedConfirm);
+            int eta = Math.max(1, rumor.resolveAtCycle() - currentCycle);
+            return new InsiderTip(true, rumor.stockId(), reportedBullish, reportedConfirm, eta);
         }
+        prioritizeScheduledStockNews = true;
         boolean reportedBullish = truthful ? nextScheduledBullish : !nextScheduledBullish;
-        return new InsiderTip(false, nextScheduledStock, reportedBullish, true);
+        int eta = Math.max(1, cyclesUntilNextNews);
+        return new InsiderTip(false, nextScheduledStock, reportedBullish, true, eta);
     }
 
-    public record InsiderTip(boolean aboutActiveRumor, StockId stockId, boolean predictedBullish, boolean predictedConfirm) {}
+    public record InsiderTip(boolean aboutActiveRumor, StockId stockId, boolean predictedBullish,
+                             boolean predictedConfirm, int etaCycles) {}
 }

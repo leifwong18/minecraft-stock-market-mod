@@ -23,7 +23,7 @@ import java.util.List;
  * Supports keyboard Left/Right paging, mouse-wheel scrolling for rich detailed chapters, and E/ESC close.
  */
 public class StockGuideBookScreen extends Screen {
-    public static final int TOTAL_PAGES = 10;
+    public static final int TOTAL_PAGES = 11;
 
     private static final ResourceLocation BOOK_TEXTURE =
             ResourceLocation.fromNamespaceAndPath(MCStockMarket.MOD_ID, "textures/gui/stock_guide_book.png");
@@ -296,7 +296,12 @@ public class StockGuideBookScreen extends Screen {
             case 6 -> new ItemStack[]{new ItemStack(Items.IRON_INGOT), new ItemStack(Items.NETHER_STAR)};
             case 7 -> new ItemStack[]{new ItemStack(Items.GOLD_INGOT), new ItemStack(Items.IRON_AXE)};
             case 8 -> new ItemStack[]{new ItemStack(Items.BELL), new ItemStack(Items.PAPER)};
-            default -> new ItemStack[]{new ItemStack(ModItems.STOCK_LED_BOARD.get()), new ItemStack(ModItems.STOCK_GUIDE_BOOK.get())};
+            case 9 -> new ItemStack[]{new ItemStack(ModItems.STOCK_LED_BOARD.get()), new ItemStack(ModItems.STOCK_GUIDE_BOOK.get())};
+            default -> new ItemStack[]{
+                    new ItemStack(ModItems.ANCIENT_STOCK_CERTIFICATE.get()),
+                    new ItemStack(ModItems.CR_VENDING_MACHINE.get()),
+                    new ItemStack(ModItems.GOLDEN_ABACUS.get())
+            };
         };
     }
 

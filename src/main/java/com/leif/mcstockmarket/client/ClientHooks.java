@@ -22,6 +22,10 @@ public final class ClientHooks {
                 mc.setScreen(new LoanScreen());
             } else if (initialTab == ModNetwork.SCREEN_POSITIONS) {
                 mc.setScreen(new PositionsScreen());
+            } else if (initialTab == ModNetwork.SCREEN_VENDING) {
+                mc.setScreen(new VendingMachineScreen());
+            } else if (initialTab == ModNetwork.SCREEN_BROKER) {
+                mc.setScreen(new BrokerScreen());
             } else {
                 mc.setScreen(new StockMarketScreen(initialTab));
             }
@@ -33,6 +37,10 @@ public final class ClientHooks {
             loanScreen.onDataUpdated();
         } else if (mc.screen instanceof PositionsScreen posScreen) {
             posScreen.onDataUpdated();
+        } else if (mc.screen instanceof VendingMachineScreen vmScreen) {
+            vmScreen.onDataUpdated();
+        } else if (mc.screen instanceof BrokerScreen brokerScreen) {
+            brokerScreen.onDataUpdated();
         }
     }
 
@@ -59,5 +67,9 @@ public final class ClientHooks {
 
     public static void openGuideBook() {
         Minecraft.getInstance().setScreen(new StockGuideBookScreen());
+    }
+
+    public static void openCertificateUnseal(boolean isBond, String stockCode, int shares, double valueCr, int rarityTier) {
+        Minecraft.getInstance().setScreen(new CertificateUnsealScreen(isBond, stockCode, shares, valueCr, rarityTier));
     }
 }

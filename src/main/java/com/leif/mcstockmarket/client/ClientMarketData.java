@@ -238,6 +238,123 @@ public final class ClientMarketData {
         return res;
     }
 
+    // ==================== v1.7.0 Broker, Relics, IGS Security & Vending Market ====================
+
+    public static boolean hasGoldenAbacus() { return latestSnapshot.getBoolean("has_abacus"); }
+    public static boolean hasPocketWatch() { return latestSnapshot.getBoolean("has_watch"); }
+    public static int activeIgsGuards() { return latestSnapshot.getInt("active_igs_guards"); }
+    public static boolean isIgsMajor() { return latestSnapshot.getBoolean("igs_major"); }
+
+    public static int brokerTipCooldownCycles() { return latestSnapshot.getInt("broker_tip_cd"); }
+    public static String brokerTipStock() { return latestSnapshot.getString("broker_tip_stock"); }
+    public static boolean brokerTipBullish() { return latestSnapshot.getBoolean("broker_tip_bull"); }
+    public static boolean brokerTipIsRumor() { return latestSnapshot.getBoolean("broker_tip_rumor"); }
+    public static boolean brokerTipConfirm() { return latestSnapshot.getBoolean("broker_tip_confirm"); }
+    public static int brokerTipEtaSec() { return latestSnapshot.getInt("broker_tip_eta_sec"); }
+    public static int brokerTipAccuracyPct() {
+        return latestSnapshot.contains("broker_tip_acc") ? latestSnapshot.getInt("broker_tip_acc") : 70;
+    }
+
+    public record VendingOfferEntry(
+            String offerId,
+            String itemId,
+            int bundleQty,
+            String linkedStock,
+            double basePrice,
+            double livePrice,
+            int remaining,
+            int maxStock,
+            int playerHave,
+            net.minecraft.world.item.ItemStack displayStack
+    ) {}
+
+    public record FreeListingEntry(
+            String listingId,
+            String sellerUuid,
+            String sellerName,
+            String itemId,
+            String displayName,
+            int count,
+            double priceCr,
+            net.minecraft.world.item.ItemStack displayStack
+    ) {}
+
+    public static List<VendingOfferEntry> vendingSellOffers() {
+        return parseVendingOffers(latestSnapshot.getList("vending_sells", Tag.TAG_COMPOUND));
+    }
+
+    public static List<VendingOfferEntry> vendingBuybackOffers() {
+        return parseVendingOffers(latestSnapshot.getList("vending_buys", Tag.TAG_COMPOUND));
+    }
+
+    private static List<VendingOfferEntry> parseVendingOffers(ListTag list) {
+        List<VendingOfferEntry> res = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag t = list.getCompound(i);
+            String itemId = t.getString("item");
+            int qty = Math.max(1, t.getInt("qty"));
+            net.minecraft.world.item.ItemStack stack = resolveSimpleStack(itemId, qty);
+            res.add(new VendingOfferEntry(
+                    t.getString("id"),
+                    itemId,
+                    qty,
+                    t.getString("stock"),
+                    t.getDouble("base"),
+                    t.getDouble("live"),
+                    t.getInt("rem"),
+                    t.getInt("max"),
+                    t.getInt("have"),
+                    stack
+            ));
+        }
+        return res;
+    }
+
+    public static List<FreeListingEntry> vendingFreeListings() {
+        List<FreeListingEntry> res = new ArrayList<>();
+        ListTag list = latestSnapshot.getList("vending_free", Tag.TAG_COMPOUND);
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        net.minecraft.core.HolderLookup.Provider registries = mc.level != null ? mc.level.registryAccess() : null;
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag t = list.getCompound(i);
+            String itemId = t.getString("item");
+            int count = Math.max(1, t.getInt("count"));
+            String snbt = t.getString("nbt");
+            net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.EMPTY;
+            if (registries != null && snbt != null && !snbt.isBlank()) {
+                try {
+                    CompoundTag parsed = net.minecraft.nbt.TagParser.parseTag(snbt);
+                    stack = net.minecraft.world.item.ItemStack.parseOptional(registries, parsed);
+                } catch (Exception ignored) {}
+            }
+            if (stack.isEmpty()) {
+                stack = resolveSimpleStack(itemId, count);
+            }
+            res.add(new FreeListingEntry(
+                    t.getString("id"),
+                    t.getString("seller_id"),
+                    t.getString("seller_name"),
+                    itemId,
+                    t.getString("display"),
+                    count,
+                    t.getDouble("price"),
+                    stack
+            ));
+        }
+        return res;
+    }
+
+    private static net.minecraft.world.item.ItemStack resolveSimpleStack(String itemId, int count) {
+        net.minecraft.resources.ResourceLocation rl = net.minecraft.resources.ResourceLocation.tryParse(itemId);
+        if (rl != null) {
+            net.minecraft.world.item.Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(rl);
+            if (item != net.minecraft.world.item.Items.AIR) {
+                return new net.minecraft.world.item.ItemStack(item, Math.max(1, Math.min(64, count)));
+            }
+        }
+        return new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.PAPER, 1);
+    }
+
     private static List<CandlePoint> parseCandles(ListTag list) {
         List<CandlePoint> pts = new ArrayList<>();
         for (int i = 0; i < list.size(); i++) {

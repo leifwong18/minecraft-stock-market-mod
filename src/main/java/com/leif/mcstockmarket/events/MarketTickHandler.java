@@ -56,6 +56,11 @@ public class MarketTickHandler {
         engine.advanceTick(1L);
         long tick = engine.getMarketTick();
 
+        // Tick active IGS Private Security Iron Golems every 0.5s (10 ticks)
+        if (tick % 10L == 0L) {
+            IgsSecurityHandler.tickActiveGuards(server);
+        }
+
         // Check day -> night transition and village raids once per second
         if (tick % 20L == 0L) {
             checkWorldPhaseAndRaids(server, engine, cfg, data);
@@ -102,6 +107,7 @@ public class MarketTickHandler {
         long currentDay = tick / MarketEngine.TICKS_PER_DAY;
         if (currentDay > engine.getLastProcessedDay()) {
             engine.setLastProcessedDay(currentDay);
+            data.getVendingMarket().ensureDailyRotation(currentDay);
             for (PlayerAccount acc : engine.getAccounts().values()) {
                 acc.checkDailyReset(currentDay);
             }

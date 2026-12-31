@@ -40,6 +40,10 @@ public class EngineConfig {
     public boolean enableDebtCollectors = true;
     public boolean enableMajorShareholderBuffs = true;
 
+    // Transient per-action relic modifiers (v1.7.0): 0.70 with Golden Abacus, 0.50 with Hedging Talisman
+    public double relicFeeMultiplier = 1.0;
+    public double relicSecPenaltyMultiplier = 1.0;
+
     public double getBaseRate(FxPair pair) {
         return switch (pair) {
             case EMR_CR -> emrBaseRate;

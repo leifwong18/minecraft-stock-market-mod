@@ -3,8 +3,10 @@ package com.leif.mcstockmarket;
 import com.leif.mcstockmarket.commands.StockCommand;
 import com.leif.mcstockmarket.events.BrokerVillagerHandler;
 import com.leif.mcstockmarket.events.DebtEnforcementHandler;
+import com.leif.mcstockmarket.events.IgsSecurityHandler;
 import com.leif.mcstockmarket.events.MajorShareholderHandler;
 import com.leif.mcstockmarket.events.MarketTickHandler;
+import com.leif.mcstockmarket.events.RelicEventHandler;
 import com.leif.mcstockmarket.events.WorldEventListener;
 import com.leif.mcstockmarket.network.ModNetwork;
 import com.leif.mcstockmarket.registry.ModBlockEntities;
@@ -12,6 +14,7 @@ import com.leif.mcstockmarket.registry.ModBlocks;
 import com.leif.mcstockmarket.registry.ModCreativeTabs;
 import com.leif.mcstockmarket.registry.ModDataComponents;
 import com.leif.mcstockmarket.registry.ModItems;
+import com.leif.mcstockmarket.registry.ModLootModifiers;
 import com.leif.mcstockmarket.registry.ModVillagers;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
@@ -31,11 +34,12 @@ public class MCStockMarket {
         LOGGER.info("Initializing MC Stock Market ({})", MOD_ID);
         modContainer.registerConfig(Type.COMMON, ModConfig.SPEC);
 
-        // Blocks, BlockEntities, Items, DataComponents, Creative Tab, Villagers, Networking
+        // Blocks, BlockEntities, Items, DataComponents, LootModifiers, Creative Tab, Villagers, Networking
         ModBlocks.BLOCKS.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         ModDataComponents.DATA_COMPONENTS.register(modEventBus);
+        ModLootModifiers.LOOT_MODIFIERS.register(modEventBus);
         ModCreativeTabs.TABS.register(modEventBus);
         ModVillagers.POI_TYPES.register(modEventBus);
         ModVillagers.VILLAGER_PROFESSIONS.register(modEventBus);
@@ -72,15 +76,19 @@ public class MCStockMarket {
         NeoForge.EVENT_BUS.addListener(MajorShareholderHandler::onEnchantLevelSet);
         NeoForge.EVENT_BUS.addListener(MajorShareholderHandler::onPlayerXpChange);
 
-        // Phase 5: Securities Broker villager trades & insider tips
-        NeoForge.EVENT_BUS.addListener(BrokerVillagerHandler::onVillagerTrades);
+        // Phase 5 & v1.7.0: Standalone Securities Broker GUI, Financial Relics, and IGS Private Security
         NeoForge.EVENT_BUS.addListener(BrokerVillagerHandler::onEntityInteract);
+        NeoForge.EVENT_BUS.addListener(RelicEventHandler::onPlayerDamaged);
+        NeoForge.EVENT_BUS.addListener(IgsSecurityHandler::onChangeTarget);
+        NeoForge.EVENT_BUS.addListener(IgsSecurityHandler::onIncomingDamage);
 
         // Reset transient static session state when starting/reloading a world
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartingEvent e) -> {
             WorldEventListener.resetSessionState();
             MarketTickHandler.resetSessionState();
             MajorShareholderHandler.resetSessionState();
+            RelicEventHandler.resetSessionState();
+            BrokerVillagerHandler.resetSessionState();
         });
     }
 

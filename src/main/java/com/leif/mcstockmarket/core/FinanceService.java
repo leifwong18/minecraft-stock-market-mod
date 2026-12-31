@@ -265,7 +265,7 @@ public final class FinanceService {
         double price = engine.getStock(stockId).getPrice();
         double notional = price * shares;
         double margin = notional / leverage;
-        double fee = notional * cfg.buyTaxRate;
+        double fee = notional * cfg.buyTaxRate * Math.max(0.1, cfg.relicFeeMultiplier);
         double totalRequired = margin + fee;
 
         if (acc.getBalance() + 1e-6 < totalRequired) {
@@ -320,7 +320,7 @@ public final class FinanceService {
         for (LeveragedPosition p : matching) {
             double price = engine.getStock(p.getStockId()).getPrice();
             double pnl = p.computeUnrealizedPnl(price);
-            double fee = price * p.getShares() * cfg.sellTaxRate * acc.getRank().getSellTaxMultiplier();
+            double fee = price * p.getShares() * cfg.sellTaxRate * acc.getRank().getSellTaxMultiplier() * Math.max(0.1, cfg.relicFeeMultiplier);
             double equity = p.getMargin() + pnl - fee;
             if (equity >= 0.0) {
                 acc.addBalance(equity);
@@ -341,7 +341,7 @@ public final class FinanceService {
                                                      LeveragedPosition pos, EngineConfig cfg) {
         double price = engine.getStock(pos.getStockId()).getPrice();
         double pnl = pos.computeUnrealizedPnl(price);
-        double fee = price * pos.getShares() * cfg.sellTaxRate * acc.getRank().getSellTaxMultiplier();
+        double fee = price * pos.getShares() * cfg.sellTaxRate * acc.getRank().getSellTaxMultiplier() * Math.max(0.1, cfg.relicFeeMultiplier);
         double equity = pos.getMargin() + pnl - fee;
         if (equity >= 0.0) {
             acc.addBalance(equity);
@@ -448,7 +448,7 @@ public final class FinanceService {
         double spot = pool.getCurrentSpotRate(cfg);
         double notional = spot * units;
         double margin = notional / leverage;
-        double fee = notional * 0.002;
+        double fee = notional * 0.002 * Math.max(0.1, cfg.relicFeeMultiplier);
         double totalReq = margin + fee;
         if (acc.getBalance() + 1e-6 < totalReq) {
             return ActionResult.fail("msg.mc_stock_market.insufficient_balance",
@@ -496,7 +496,7 @@ public final class FinanceService {
         for (FxPosition pos : copy) {
             double spot = engine.getFxPool(pos.getPair()).getCurrentSpotRate(cfg);
             double pnl = pos.computeUnrealizedPnl(spot);
-            double fee = spot * pos.getUnits() * 0.002 * acc.getRank().getSellTaxMultiplier();
+            double fee = spot * pos.getUnits() * 0.002 * acc.getRank().getSellTaxMultiplier() * Math.max(0.1, cfg.relicFeeMultiplier);
             double equity = pos.getMargin() + pnl - fee;
             if (equity >= 0.0) {
                 acc.addBalance(equity);
@@ -518,7 +518,7 @@ public final class FinanceService {
                                                        FxPosition pos, EngineConfig cfg) {
         double spot = engine.getFxPool(pos.getPair()).getCurrentSpotRate(cfg);
         double pnl = pos.computeUnrealizedPnl(spot);
-        double fee = spot * pos.getUnits() * 0.002 * acc.getRank().getSellTaxMultiplier();
+        double fee = spot * pos.getUnits() * 0.002 * acc.getRank().getSellTaxMultiplier() * Math.max(0.1, cfg.relicFeeMultiplier);
         double equity = pos.getMargin() + pnl - fee;
         if (equity >= 0.0) {
             acc.addBalance(equity);
@@ -600,5 +600,10 @@ public final class FinanceService {
             }
         }
         return payouts;
+    }
+
+    public static double computeIgsGuardCost(boolean elite, boolean isIgsMajor) {
+        double base = elite ? 600.0 : 250.0;
+        return isIgsMajor ? Math.round(base * 0.75 * 100.0) / 100.0 : base;
     }
 }
