@@ -150,6 +150,16 @@ public class StockCommand {
                                 .then(Commands.argument("target", EntityArgument.player())
                                         .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.01, 10_000_000.0))
                                                 .executes(StockCommand::execAdminGive))))
+                        .then(Commands.literal("rank")
+                                .then(Commands.argument("target", EntityArgument.player())
+                                        .then(Commands.argument("level", IntegerArgumentType.integer(0, 4))
+                                                .executes(StockCommand::execAdminRank))))
+                        .then(Commands.literal("limit")
+                                .then(Commands.argument("code", StringArgumentType.word()).suggests(STOCK_SUGGESTIONS)
+                                        .then(Commands.literal("up").executes(ctx -> execAdminLimit(ctx, true)))
+                                        .then(Commands.literal("down").executes(ctx -> execAdminLimit(ctx, false)))))
+                        .then(Commands.literal("vendrefresh")
+                                .executes(StockCommand::execAdminVendRefresh))
                         .then(Commands.literal("reset").executes(StockCommand::execAdminReset)))
         );
     }
@@ -530,9 +540,103 @@ public class StockCommand {
         EngineConfig cfg = EngineConfig.fromModConfig();
         PlayerAccount acc = data.getEngine().getOrCreateAccount(target.getUUID(), target.getName().getString(), cfg);
         acc.addBalance(amount);
+        com.leif.mcstockmarket.network.ModNetwork.syncToPlayer(target, false, 0);
         data.setDirty();
         ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.give",
                 target.getName().getString(), String.format("%.2f", amount)), true);
+        return 1;
+    }
+
+    private static int execAdminRank(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer target = EntityArgument.getPlayer(ctx, "target");
+        int level = IntegerArgumentType.getInteger(ctx, "level");
+        com.leif.mcstockmarket.core.TraderRank[] ranks = com.leif.mcstockmarket.core.TraderRank.values();
+        com.leif.mcstockmarket.core.TraderRank newRank = ranks[Math.max(0, Math.min(ranks.length - 1, level))];
+        StockMarketSavedData data = StockMarketSavedData.get(ctx.getSource().getServer());
+        EngineConfig cfg = EngineConfig.fromModConfig();
+        PlayerAccount acc = data.getEngine().getOrCreateAccount(target.getUUID(), target.getName().getString(), cfg);
+        var rankBefore = acc.getRank();
+        acc.setRealizedPnl(newRank.getMinNetProfit());
+        MarketTickHandler.checkRankPromotion(target, rankBefore, acc.getRank());
+        com.leif.mcstockmarket.network.ModNetwork.syncToPlayer(target, false, 0);
+        data.setDirty();
+        ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.rank",
+                target.getName().getString(), newRank.getLevel(),
+                Component.translatable(newRank.getTranslationKey())), true);
+        return 1;
+    }
+
+    private static int execAdminLimit(CommandContext<CommandSourceStack> ctx, boolean up) {
+        Optional<StockId> opt = StockId.fromCode(StringArgumentType.getString(ctx, "code"));
+        if (opt.isEmpty() || opt.get().isIndexFund()) {
+            ctx.getSource().sendFailure(Component.translatable("msg.mc_stock_market.unknown_stock"));
+            return 0;
+        }
+        MinecraftServer server = ctx.getSource().getServer();
+        StockMarketSavedData data = StockMarketSavedData.get(server);
+        MarketEngine engine = data.getEngine();
+        EngineConfig cfg = EngineConfig.fromModConfig();
+        StockId id = opt.get();
+        StockState s = engine.getStock(id);
+
+        double limitPct = s.isStStatus() ? cfg.stLimitPct : cfg.normalLimitPct;
+        double oldPrice = s.getPrice();
+        double rawNew = up ? oldPrice * (1.0 + limitPct) : oldPrice * (1.0 - limitPct);
+        double newPrice = Math.max(StockState.MIN_PRICE, rawNew);
+
+        s.setPrevPrice(oldPrice);
+        s.setPrice(newPrice);
+        double high = Math.max(oldPrice, newPrice);
+        double low = Math.min(oldPrice, newPrice);
+        s.appendCandle(new com.leif.mcstockmarket.core.Candle(oldPrice, high, low, newPrice, 120.0, engine.getMarketTick()));
+        engine.injectSystemSentiment(id, up ? 45.0 : -45.0, true);
+
+        // Refresh ETF composite index to reflect the sharp component move
+        double etfSum = 0.0;
+        int cnt = 0;
+        for (StockId sid : StockId.values()) {
+            if (!sid.isIndexFund()) {
+                etfSum += engine.getStock(sid).getPrice();
+                cnt++;
+            }
+        }
+        if (cnt > 0) {
+            StockState etf = engine.getStock(StockId.ETF);
+            double etfOld = etf.getPrice();
+            double etfNew = Math.max(StockState.MIN_PRICE, etfSum / cnt);
+            etf.setPrevPrice(etfOld);
+            etf.setPrice(etfNew);
+            etf.updateLiveFormingCandle(etfNew, 0.0, engine.getMarketTick());
+        }
+
+        MarketTickHandler.processPostSettlementOrdersAndMargin(server, data, cfg);
+
+        String newsKey = up ? "cmd.mc_stock_market.admin.limit_up_broadcast" : "cmd.mc_stock_market.admin.limit_down_broadcast";
+        Component alert = Component.translatable(newsKey, id.getCode(),
+                String.format("%.2f", newPrice),
+                String.format("%+.1f%%", s.getChangePercent() * 100.0));
+        engine.setLatestHeadline(alert.getString());
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            p.sendSystemMessage(alert);
+            com.leif.mcstockmarket.network.ModNetwork.sendToast(p,
+                    up ? "toast.mc_stock_market.limit_up_title" : "toast.mc_stock_market.limit_down_title",
+                    id.getCode() + " " + String.format("%.2f CR (%+.1f%%)", newPrice, s.getChangePercent() * 100.0),
+                    !up);
+        }
+        com.leif.mcstockmarket.network.ModNetwork.syncAllOnlinePlayers(server);
+        data.setDirty();
+        ctx.getSource().sendSuccess(() -> alert, true);
+        return 1;
+    }
+
+    private static int execAdminVendRefresh(CommandContext<CommandSourceStack> ctx) {
+        MinecraftServer server = ctx.getSource().getServer();
+        StockMarketSavedData data = StockMarketSavedData.get(server);
+        long nextDay = data.getVendingMarket().getCurrentRotationDay() + 1L;
+        data.getVendingMarket().ensureDailyRotation(nextDay);
+        com.leif.mcstockmarket.network.ModNetwork.syncAllOnlinePlayers(server);
+        data.setDirty();
+        ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.vendrefresh", nextDay), true);
         return 1;
     }
 

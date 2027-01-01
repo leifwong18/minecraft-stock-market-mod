@@ -72,4 +72,9 @@ public final class ClientHooks {
     public static void openCertificateUnseal(boolean isBond, String stockCode, int shares, double valueCr, int rarityTier) {
         Minecraft.getInstance().setScreen(new CertificateUnsealScreen(isBond, stockCode, shares, valueCr, rarityTier));
     }
+
+    public static void openLedBoardConfig(net.minecraft.core.BlockPos pos, int displayMode, String target,
+                                          int alertMode, double threshold, double currentPrice) {
+        Minecraft.getInstance().setScreen(new LedBoardConfigScreen(pos, displayMode, target, alertMode, threshold, currentPrice));
+    }
 }

@@ -1,18 +1,33 @@
 {
   "variants": {
-    "facing=north": {
-      "model": "mc_stock_market:block/cr_vending_machine"
+    "facing=north,half=lower": {
+      "model": "mc_stock_market:block/cr_vending_machine_lower"
     },
-    "facing=south": {
-      "model": "mc_stock_market:block/cr_vending_machine",
+    "facing=south,half=lower": {
+      "model": "mc_stock_market:block/cr_vending_machine_lower",
       "y": 180
     },
-    "facing=west": {
-      "model": "mc_stock_market:block/cr_vending_machine",
+    "facing=west,half=lower": {
+      "model": "mc_stock_market:block/cr_vending_machine_lower",
       "y": 270
     },
-    "facing=east": {
-      "model": "mc_stock_market:block/cr_vending_machine",
+    "facing=east,half=lower": {
+      "model": "mc_stock_market:block/cr_vending_machine_lower",
+      "y": 90
+    },
+    "facing=north,half=upper": {
+      "model": "mc_stock_market:block/cr_vending_machine_upper"
+    },
+    "facing=south,half=upper": {
+      "model": "mc_stock_market:block/cr_vending_machine_upper",
+      "y": 180
+    },
+    "facing=west,half=upper": {
+      "model": "mc_stock_market:block/cr_vending_machine_upper",
+      "y": 270
+    },
+    "facing=east,half=upper": {
+      "model": "mc_stock_market:block/cr_vending_machine_upper",
       "y": 90
     }
   }

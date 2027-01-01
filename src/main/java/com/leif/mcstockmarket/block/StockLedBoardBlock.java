@@ -14,7 +14,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -118,14 +117,6 @@ public class StockLedBoardBlock extends BaseEntityBlock {
         if (stack.is(this.asItem())) {
             return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
         }
-        // Holding Redstone Dust -> cycle Redstone Alert Mode (OFF / BELOW / ABOVE / LIMIT)
-        if (stack.is(Items.REDSTONE)) {
-            if (!level.isClientSide() && player instanceof ServerPlayer sp
-                    && level.getBlockEntity(pos) instanceof StockLedBoardBlockEntity be) {
-                be.cycleAlertMode(sp);
-            }
-            return ItemInteractionResult.sidedSuccess(level.isClientSide());
-        }
         return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
     }
 
@@ -134,11 +125,7 @@ public class StockLedBoardBlock extends BaseEntityBlock {
                                                Player player, BlockHitResult hitResult) {
         if (!level.isClientSide() && player instanceof ServerPlayer sp
                 && level.getBlockEntity(pos) instanceof StockLedBoardBlockEntity be) {
-            if (player.isShiftKeyDown()) {
-                be.cycleTarget(sp);
-            } else {
-                be.cycleDisplayMode(sp);
-            }
+            be.openConfigScreen(sp);
         }
         return InteractionResult.sidedSuccess(level.isClientSide());
     }

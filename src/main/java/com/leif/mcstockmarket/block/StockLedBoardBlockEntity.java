@@ -122,6 +122,50 @@ public class StockLedBoardBlockEntity extends BlockEntity {
                 boundTarget, alertModeLabel(), String.format("%.2f", thresholdPrice)), true);
     }
 
+    public void openConfigScreen(ServerPlayer player) {
+        MinecraftServer server = player.getServer();
+        double curPrice = 100.0;
+        if (server != null) {
+            MarketEngine engine = StockMarketSavedData.get(server).getEngine();
+            curPrice = resolveCurrentPrice(engine, EngineConfig.fromModConfig());
+        }
+        com.leif.mcstockmarket.network.ModNetwork.syncToPlayer(player, false, 0);
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+                new com.leif.mcstockmarket.network.LedBoardOpenPayload(
+                        worldPosition, displayMode, boundTarget, alertMode, thresholdPrice, curPrice));
+    }
+
+    public void applyWallConfig(ServerPlayer player, int newDisplayMode, String newTarget,
+                                int newAlertMode, double newThreshold, boolean autoThreshold) {
+        int clampedMode = Math.floorMod(newDisplayMode, 3);
+        String validTarget = MONITOR_TARGETS.contains(newTarget) ? newTarget : this.boundTarget;
+        int clampedAlert = Math.floorMod(newAlertMode, 4);
+
+        this.displayMode = clampedMode;
+        this.boundTarget = validTarget;
+        this.alertMode = clampedAlert;
+        if (autoThreshold || !Double.isFinite(newThreshold) || newThreshold <= 0.0) {
+            recalibrateThreshold(player.getServer());
+        } else {
+            this.thresholdPrice = Math.max(0.01, Math.min(1_000_000.0, newThreshold));
+        }
+
+        double finalThreshold = this.thresholdPrice;
+        forEachConnectedBoard(be -> {
+            be.displayMode = clampedMode;
+            be.boundTarget = validTarget;
+            be.alertMode = clampedAlert;
+            be.thresholdPrice = finalThreshold;
+            be.tickCounter = 19; // Force immediate redstone/comparator refresh on next tick
+            be.setChanged();
+            be.syncBlock();
+        });
+        playClickSound(player, 1.1f);
+        Component modeLabel = Component.translatable("led.mc_stock_market.mode." + clampedMode);
+        player.displayClientMessage(Component.translatable("msg.mc_stock_market.led.saved",
+                modeLabel, validTarget, alertModeLabel(), String.format("%.2f", finalThreshold)), true);
+    }
+
     private void playClickSound(ServerPlayer player, float pitch) {
         player.level().playSound(null, worldPosition,
                 SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.45f, pitch);

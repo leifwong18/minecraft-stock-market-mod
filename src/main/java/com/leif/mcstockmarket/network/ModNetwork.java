@@ -60,12 +60,14 @@ public class ModNetwork {
     public static final int SCREEN_BANK = SCREEN_FX;
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar(MCStockMarket.MOD_ID).versioned("3");
+        PayloadRegistrar registrar = event.registrar(MCStockMarket.MOD_ID).versioned("4");
         registrar.playToClient(MarketSyncPayload.TYPE, MarketSyncPayload.STREAM_CODEC, ModNetwork::handleSyncClient);
         registrar.playToClient(MarketToastPayload.TYPE, MarketToastPayload.STREAM_CODEC, ModNetwork::handleToastClient);
         registrar.playToClient(GuiFeedbackPayload.TYPE, GuiFeedbackPayload.STREAM_CODEC, ModNetwork::handleGuiFeedbackClient);
         registrar.playToClient(CertificateUnsealPayload.TYPE, CertificateUnsealPayload.STREAM_CODEC, ModNetwork::handleCertificateUnsealClient);
+        registrar.playToClient(LedBoardOpenPayload.TYPE, LedBoardOpenPayload.STREAM_CODEC, ModNetwork::handleLedBoardOpenClient);
         registrar.playToServer(TradeActionPayload.TYPE, TradeActionPayload.STREAM_CODEC, ModNetwork::handleTradeActionServer);
+        registrar.playToServer(LedBoardUpdatePayload.TYPE, LedBoardUpdatePayload.STREAM_CODEC, ModNetwork::handleLedBoardUpdateServer);
     }
 
     private static void handleSyncClient(MarketSyncPayload payload, IPayloadContext ctx) {
@@ -91,6 +93,26 @@ public class ModNetwork {
             ctx.enqueueWork(() -> ClientHooks.openCertificateUnseal(
                     payload.isBond(), payload.stockCode(), payload.shares(), payload.valueCr(), payload.rarityTier()));
         }
+    }
+
+    private static void handleLedBoardOpenClient(LedBoardOpenPayload payload, IPayloadContext ctx) {
+        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            ctx.enqueueWork(() -> ClientHooks.openLedBoardConfig(
+                    payload.pos(), payload.displayMode(), payload.target(),
+                    payload.alertMode(), payload.threshold(), payload.currentPrice()));
+        }
+    }
+
+    private static void handleLedBoardUpdateServer(LedBoardUpdatePayload payload, IPayloadContext ctx) {
+        ctx.enqueueWork(() -> {
+            if (!(ctx.player() instanceof ServerPlayer player)) return;
+            if (!player.level().isLoaded(payload.pos())) return;
+            if (player.blockPosition().distSqr(payload.pos()) > 256.0) return;
+            if (player.level().getBlockEntity(payload.pos()) instanceof com.leif.mcstockmarket.block.StockLedBoardBlockEntity be) {
+                be.applyWallConfig(player, payload.displayMode(), payload.target(),
+                        payload.alertMode(), payload.threshold(), payload.autoThreshold());
+            }
+        });
     }
 
     public static void sendToast(ServerPlayer player, String titleKey, String bodyText, boolean warning) {

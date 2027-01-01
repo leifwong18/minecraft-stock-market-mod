@@ -164,6 +164,14 @@ public class CertificateUnsealScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Intentionally do NOT call super.renderBackground() so Minecraft 1.21.1's Gaussian blur shader
+        // never fogs over the crisp 3-stage unsealing cinematic!
+        float bgAlpha = Math.min(0.74f, elapsedSeconds() * 2.6f);
+        g.fill(0, 0, this.width, this.height, withAlpha(0x060A10, bgAlpha));
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         float t = elapsedSeconds();
         int cx = this.width / 2;
@@ -186,9 +194,8 @@ public class CertificateUnsealScreen extends Screen {
             collectBtn.visible = (t >= STAGE2_END);
         }
 
-        // Translucent dark velvet backdrop with subtle fade-in
-        float bgAlpha = Math.min(0.76f, t * 2.6f);
-        g.fill(0, 0, this.width, this.height, withAlpha(0x060A10, bgAlpha));
+        // Draw crisp dark backdrop first (no blur), then the 3-stage animation, then buttons on top!
+        renderBackground(g, mouseX, mouseY, partialTick);
 
         if (t < STAGE1_END) {
             renderStage1Tremor(g, cx, cy, t / STAGE1_END);
@@ -198,7 +205,9 @@ public class CertificateUnsealScreen extends Screen {
             renderStage3Reveal(g, cx, cy, t - STAGE2_END);
         }
 
-        super.render(g, mouseX, mouseY, partialTick);
+        for (var renderable : this.renderables) {
+            renderable.render(g, mouseX, mouseY, partialTick);
+        }
     }
 
     private void renderStage1Tremor(GuiGraphics g, int cx, int cy, float p) {

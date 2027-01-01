@@ -631,8 +631,10 @@ public class StockLedBoardRenderer implements BlockEntityRenderer<StockLedBoardB
         double span = Math.max(0.05, max - min);
 
         // Subtle midline
-        fillRect(mat, quads, x, y + h * 0.5f, w, 0.5f, 0.55f, COL_GRID);
+        fillRect(mat, quads, x, y + h * 0.5f, w, 0.6f, 0.55f, COL_GRID);
 
+        int areaCol = (0x34 << 24) | (color & 0x00FFFFFF);
+        float bottomY = y + h - 1.0f;
         float prevX = 0;
         float prevY = 0;
         for (int i = 0; i < take; i++) {
@@ -640,13 +642,19 @@ public class StockLedBoardRenderer implements BlockEntityRenderer<StockLedBoardB
             float px = x + (i / (float) (take - 1)) * (w - 2);
             float py = y + (float) ((max - c) / span * (h - 2)) + 1.0f;
             if (i > 0) {
-                drawSegment(mat, quads, prevX, prevY, px, py, 0.70f, 1.15f, color);
+                // Soft vertical area fill under trend line
+                float midTop = Math.min(prevY, py);
+                if (bottomY > midTop) {
+                    fillRect(mat, quads, Math.min(prevX, px), midTop, Math.max(0.8f, Math.abs(px - prevX)),
+                            bottomY - midTop, 0.62f, areaCol);
+                }
+                drawSegment(mat, quads, prevX, prevY, px, py, 0.72f, 1.85f, color);
             }
             prevX = px;
             prevY = py;
         }
         // Bright glowing endpoint dot
-        fillRect(mat, quads, prevX - 1.2f, prevY - 1.2f, 2.4f, 2.4f, 0.78f, COL_TEXT_BRIGHT);
+        fillRect(mat, quads, prevX - 1.5f, prevY - 1.5f, 3.0f, 3.0f, 0.80f, COL_TEXT_BRIGHT);
     }
 
     private void drawSegment(Matrix4f mat, VertexConsumer vc,
@@ -664,10 +672,11 @@ public class StockLedBoardRenderer implements BlockEntityRenderer<StockLedBoardB
         int g = (argb >>> 8) & 0xFF;
         int b = argb & 0xFF;
 
-        vc.addVertex(mat, x1 + nx, y1 + ny, z).setColor(r, g, b, a).setLight(FULL_BRIGHT);
+        // Match fillRect CCW winding under flipped-Y pose so OpenGL NEVER backface-culls the line!
         vc.addVertex(mat, x1 - nx, y1 - ny, z).setColor(r, g, b, a).setLight(FULL_BRIGHT);
-        vc.addVertex(mat, x2 - nx, y2 - ny, z).setColor(r, g, b, a).setLight(FULL_BRIGHT);
+        vc.addVertex(mat, x1 + nx, y1 + ny, z).setColor(r, g, b, a).setLight(FULL_BRIGHT);
         vc.addVertex(mat, x2 + nx, y2 + ny, z).setColor(r, g, b, a).setLight(FULL_BRIGHT);
+        vc.addVertex(mat, x2 - nx, y2 - ny, z).setColor(r, g, b, a).setLight(FULL_BRIGHT);
     }
 
     private void fillRect(Matrix4f mat, VertexConsumer vc,

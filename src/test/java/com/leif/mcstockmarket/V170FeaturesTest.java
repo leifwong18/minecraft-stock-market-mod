@@ -76,7 +76,7 @@ class V170FeaturesTest {
         double dipPrice = firstSell.computeLivePrice(eng);
         eng.getStock(linked).setPrice(160.0);
         double rallyPrice = firstSell.computeLivePrice(eng);
-        assertTrue(rallyPrice > dipPrice * 1.8, "System vending offer must dynamically track linked stock price");
+        assertTrue(rallyPrice > dipPrice * 1.55, "System vending offer must dynamically track linked stock price");
 
         // Strict anti-arbitrage: for identical baseCr and stock price, buyback < sell
         VendingMarketService.DailyOffer mockSell = new VendingMarketService.DailyOffer(

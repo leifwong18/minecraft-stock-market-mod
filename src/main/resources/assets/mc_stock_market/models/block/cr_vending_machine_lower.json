@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "mc_stock_market:block/cr_vending_machine_top",
+    "bottom": "mc_stock_market:block/cr_vending_machine_bottom",
+    "front": "mc_stock_market:block/cr_vending_machine_front_lower",
+    "side": "mc_stock_market:block/cr_vending_machine_side_lower"
+  }
+}

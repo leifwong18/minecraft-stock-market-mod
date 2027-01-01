@@ -25,7 +25,7 @@ public class VendingMarketService {
     public static final int DAILY_BUYBACK_SLOTS = 4;
     public static final int MAX_LISTINGS_PER_PLAYER = 8;
     public static final double FREE_MARKET_TAX_RATE = 0.02;
-    public static final double BUYBACK_RATIO = 0.68;
+    public static final double BUYBACK_RATIO = 0.75;
 
     public record CatalogItem(
             String id,
@@ -70,12 +70,13 @@ public class VendingMarketService {
         public void incrementUsed() { if (usedStock < maxStock) usedStock++; }
 
         /**
-         * Live stock-anchored price. Completely market-driven; buyback is strictly below sell price.
+         * Live stock-anchored price. Anchored to 1 Emerald = 10 CR with a smooth elasticity curve
+         * so prices respond dynamically to stock trends without exploding during bull runs.
          */
         public double computeLivePrice(MarketEngine engine) {
             double stockPrice = engine.getStock(linkedStock).getPrice();
-            double ratio = Math.max(0.25, Math.min(3.50, stockPrice / 100.0));
-            double marketCurve = Math.pow(ratio, 0.85);
+            double ratio = Math.max(0.45, Math.min(2.20, stockPrice / 100.0));
+            double marketCurve = Math.pow(ratio, 0.55);
             if (buyback) {
                 // Slight scarcity discount as more players dump into buyback quota
                 double fillRatio = (double) usedStock / Math.max(1, maxStock);
@@ -84,7 +85,7 @@ public class VendingMarketService {
             } else {
                 // Slight demand premium as daily sell stock gets bought down
                 double soldRatio = (double) usedStock / Math.max(1, maxStock);
-                double demandMult = 1.0 + 0.16 * soldRatio;
+                double demandMult = 1.0 + 0.14 * soldRatio;
                 return Math.max(1.0, round2(baseCr * marketCurve * demandMult));
             }
         }
@@ -125,40 +126,40 @@ public class VendingMarketService {
         public String getSerializedNbt() { return serializedNbt; }
     }
 
-    // Curated survival goods pool (14 items across all 6 industry stocks)
+    // Rebalanced survival goods pool (16 items anchored cleanly to 1 Emerald = 10 CR, 1 Diamond = 100 CR)
     private static final List<CatalogItem> SELL_CATALOG = List.of(
-            new CatalogItem("sell_iron", "minecraft:iron_ingot", 8, StockId.DSM, 36.0, 12),
-            new CatalogItem("sell_gold", "minecraft:gold_ingot", 6, StockId.DSM, 42.0, 10),
-            new CatalogItem("sell_coal", "minecraft:coal", 16, StockId.DSM, 18.0, 16),
-            new CatalogItem("sell_quartz", "minecraft:quartz", 16, StockId.RST, 28.0, 12),
-            new CatalogItem("sell_redstone", "minecraft:redstone", 24, StockId.RST, 30.0, 12),
-            new CatalogItem("sell_xp", "minecraft:experience_bottle", 4, StockId.RST, 48.0, 10),
-            new CatalogItem("sell_slime", "minecraft:slime_ball", 6, StockId.RST, 44.0, 8),
-            new CatalogItem("sell_pearl", "minecraft:ender_pearl", 4, StockId.EEX, 46.0, 10),
-            new CatalogItem("sell_firework", "minecraft:firework_rocket", 16, StockId.EEX, 26.0, 14),
-            new CatalogItem("sell_gapple", "minecraft:golden_apple", 1, StockId.VAG, 78.0, 6),
-            new CatalogItem("sell_carrot", "minecraft:golden_carrot", 8, StockId.VAG, 32.0, 12),
-            new CatalogItem("sell_bricks", "minecraft:stone_bricks", 32, StockId.BKC, 22.0, 16),
-            new CatalogItem("sell_lantern", "minecraft:sea_lantern", 4, StockId.BKC, 40.0, 10),
-            new CatalogItem("sell_blaze", "minecraft:blaze_rod", 3, StockId.IGS, 52.0, 8),
-            new CatalogItem("sell_arrow", "minecraft:arrow", 24, StockId.IGS, 24.0, 14),
-            new CatalogItem("sell_nametag", "minecraft:name_tag", 1, StockId.EEX, 85.0, 4)
+            new CatalogItem("sell_iron", "minecraft:iron_ingot", 8, StockId.DSM, 18.0, 12),
+            new CatalogItem("sell_gold", "minecraft:gold_ingot", 6, StockId.DSM, 22.0, 10),
+            new CatalogItem("sell_coal", "minecraft:coal", 16, StockId.DSM, 10.0, 16),
+            new CatalogItem("sell_quartz", "minecraft:quartz", 16, StockId.RST, 16.0, 12),
+            new CatalogItem("sell_redstone", "minecraft:redstone", 24, StockId.RST, 16.0, 12),
+            new CatalogItem("sell_xp", "minecraft:experience_bottle", 4, StockId.RST, 24.0, 10),
+            new CatalogItem("sell_slime", "minecraft:slime_ball", 6, StockId.RST, 24.0, 8),
+            new CatalogItem("sell_pearl", "minecraft:ender_pearl", 4, StockId.EEX, 24.0, 10),
+            new CatalogItem("sell_firework", "minecraft:firework_rocket", 16, StockId.EEX, 14.0, 14),
+            new CatalogItem("sell_gapple", "minecraft:golden_apple", 1, StockId.VAG, 40.0, 6),
+            new CatalogItem("sell_carrot", "minecraft:golden_carrot", 8, StockId.VAG, 16.0, 12),
+            new CatalogItem("sell_bricks", "minecraft:stone_bricks", 32, StockId.BKC, 10.0, 16),
+            new CatalogItem("sell_lantern", "minecraft:sea_lantern", 4, StockId.BKC, 20.0, 10),
+            new CatalogItem("sell_blaze", "minecraft:blaze_rod", 3, StockId.IGS, 28.0, 8),
+            new CatalogItem("sell_arrow", "minecraft:arrow", 24, StockId.IGS, 12.0, 14),
+            new CatalogItem("sell_nametag", "minecraft:name_tag", 1, StockId.EEX, 45.0, 4)
     );
 
-    // Curated buyback demand pool (12 common survival outputs across all 6 stocks)
+    // Rebalanced buyback demand pool (12 common survival outputs across all 6 stocks)
     private static final List<CatalogItem> BUYBACK_CATALOG = List.of(
-            new CatalogItem("buy_iron", "minecraft:iron_ingot", 8, StockId.DSM, 36.0, 10),
-            new CatalogItem("buy_copper", "minecraft:copper_ingot", 16, StockId.DSM, 24.0, 12),
-            new CatalogItem("buy_gold", "minecraft:gold_ingot", 6, StockId.DSM, 42.0, 8),
-            new CatalogItem("buy_wheat", "minecraft:wheat", 24, StockId.VAG, 22.0, 12),
-            new CatalogItem("buy_beef", "minecraft:cooked_beef", 12, StockId.VAG, 28.0, 10),
-            new CatalogItem("buy_stone_bricks", "minecraft:stone_bricks", 32, StockId.BKC, 22.0, 12),
-            new CatalogItem("buy_glass", "minecraft:glass", 32, StockId.BKC, 24.0, 10),
-            new CatalogItem("buy_redstone", "minecraft:redstone", 24, StockId.RST, 30.0, 10),
-            new CatalogItem("buy_quartz", "minecraft:quartz", 16, StockId.RST, 28.0, 10),
-            new CatalogItem("buy_pearl", "minecraft:ender_pearl", 4, StockId.EEX, 46.0, 8),
-            new CatalogItem("buy_gunpowder", "minecraft:gunpowder", 12, StockId.IGS, 34.0, 10),
-            new CatalogItem("buy_bone", "minecraft:bone", 16, StockId.IGS, 22.0, 12)
+            new CatalogItem("buy_iron", "minecraft:iron_ingot", 8, StockId.DSM, 18.0, 10),
+            new CatalogItem("buy_copper", "minecraft:copper_ingot", 16, StockId.DSM, 14.0, 12),
+            new CatalogItem("buy_gold", "minecraft:gold_ingot", 6, StockId.DSM, 22.0, 8),
+            new CatalogItem("buy_wheat", "minecraft:wheat", 24, StockId.VAG, 14.0, 12),
+            new CatalogItem("buy_beef", "minecraft:cooked_beef", 12, StockId.VAG, 18.0, 10),
+            new CatalogItem("buy_stone_bricks", "minecraft:stone_bricks", 32, StockId.BKC, 10.0, 12),
+            new CatalogItem("buy_glass", "minecraft:glass", 32, StockId.BKC, 14.0, 10),
+            new CatalogItem("buy_redstone", "minecraft:redstone", 24, StockId.RST, 16.0, 10),
+            new CatalogItem("buy_quartz", "minecraft:quartz", 16, StockId.RST, 16.0, 10),
+            new CatalogItem("buy_pearl", "minecraft:ender_pearl", 4, StockId.EEX, 24.0, 8),
+            new CatalogItem("buy_gunpowder", "minecraft:gunpowder", 12, StockId.IGS, 20.0, 10),
+            new CatalogItem("buy_bone", "minecraft:bone", 16, StockId.IGS, 14.0, 12)
     );
 
     private long currentRotationDay = -1L;

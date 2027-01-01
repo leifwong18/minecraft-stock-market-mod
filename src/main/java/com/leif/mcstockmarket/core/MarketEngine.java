@@ -430,31 +430,34 @@ public class MarketEngine {
             double open = state.getPrice();
             state.setPrevPrice(open);
 
-            // 1. Regime switching (every 10~18 candles)
+            // 1. Regime switching (longer 12~23 candle waves so major bull & bear trends really develop!)
             int rem = state.getRegimeCyclesRemaining() - 1;
             if (rem <= 0) {
                 state.setRegime(MarketRegime.pickRandom(random));
-                state.setRegimeCyclesRemaining(10 + random.nextInt(9));
+                state.setRegimeCyclesRemaining(12 + random.nextInt(12));
             } else {
                 state.setRegimeCyclesRemaining(rem);
             }
 
-            // 2. Dual-Engine Price Components (Balanced & Readable Trends)
+            // 2. Dual-Engine Price Components (Allows genuine 200-450+ CR bull rallies while protecting floors)
             double volMult = state.getRegime().getVolatilityMultiplier();
-            double rNoise = clamp(random.nextGaussian() * 0.015 * volMult, -0.045, 0.045);
-            double rRegime = state.getRegime().getDrift() * 0.75;
-            double rRotation = (id == hotStock) ? 0.008 : (id == coldStock ? -0.007 : 0.0);
-            double rSentiment = 0.085 * Math.tanh(state.getSentiment() / 55.0);
-            double rReversion = 0.010 * Math.log(id.getBasePrice() / Math.max(StockState.MIN_PRICE, open));
-            // Institutional profit-taking at high valuations (>180) and bargain rebound at deep lows (<40)
+            double rNoise = clamp(random.nextGaussian() * 0.016 * volMult, -0.050, 0.050);
+            double rRegime = state.getRegime().getDrift() * 0.85;
+            double rSecular = 0.0020; // Offsets geometric Brownian drag for realistic equity growth
+            double rRotation = (id == hotStock) ? 0.010 : (id == coldStock ? -0.007 : 0.0);
+            double rSentiment = 0.095 * Math.tanh(state.getSentiment() / 52.0);
+            // Asymmetric mean reversion: gentle pull above 100 so winners can run, supportive pull below 100
+            double revWeight = open >= id.getBasePrice() ? 0.0024 : 0.0105;
+            double rReversion = revWeight * Math.log(id.getBasePrice() / Math.max(StockState.MIN_PRICE, open));
+            // Institutional profit-taking only at true high valuations (>380 CR), bargain rebound below 45 CR
             double rInst = 0.0;
-            if (open > 180.0) {
-                rInst = -Math.min(0.028, (open - 180.0) / 1600.0);
-            } else if (open < 40.0 && !state.isStStatus()) {
-                rInst = Math.min(0.025, (40.0 - open) / 950.0);
+            if (open > 380.0) {
+                rInst = -Math.min(0.026, (open - 380.0) / 3600.0);
+            } else if (open < 45.0 && !state.isStStatus()) {
+                rInst = Math.min(0.028, (45.0 - open) / 850.0);
             }
 
-            double rawDeltaR = rNoise + rRegime + rRotation + rSentiment + rReversion + rInst;
+            double rawDeltaR = rNoise + rRegime + rSecular + rRotation + rSentiment + rReversion + rInst;
             double limit = state.isStStatus() ? cfg.stLimitPct : cfg.normalLimitPct;
             double deltaR = clamp(rawDeltaR, -limit, limit);
 

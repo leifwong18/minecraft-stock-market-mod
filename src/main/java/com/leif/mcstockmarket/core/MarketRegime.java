@@ -6,10 +6,10 @@ import java.util.Random;
  * Dynamic market trend regimes with amplified drift & volatility multipliers for exciting live swings.
  */
 public enum MarketRegime {
-    SIDEWAYS(0.0, 1.0, 0.25),
-    SLOW_BULL(0.012, 1.15, 0.25),
-    SLOW_BEAR(-0.012, 1.15, 0.20),
-    CRAZY_BULL(0.028, 1.45, 0.15),
+    SIDEWAYS(0.001, 1.0, 0.22),
+    SLOW_BULL(0.016, 1.15, 0.27),
+    SLOW_BEAR(-0.012, 1.15, 0.19),
+    CRAZY_BULL(0.034, 1.50, 0.17),
     CRASH_PANIC(-0.026, 1.50, 0.15);
 
     private final double drift;
