@@ -750,5 +750,6 @@
   "advancement.mc_stock_market.relic_collector.title": "聖物收藏家",
   "advancement.mc_stock_market.relic_collector.desc": "同時集齊黃金算盤、內幕懷錶與避險護符三件聖物",
   "advancement.mc_stock_market.net_worth_100k.title": "方塊首富",
-  "advancement.mc_stock_market.net_worth_100k.desc": "個人總淨資產突破 100,000 CR 巔峰！"
+  "advancement.mc_stock_market.net_worth_100k.desc": "個人總淨資產突破 100,000 CR 巔峰！",
+  "gui.mc_stock_market.btn_relic_bar_inv": "聖物欄"
 }

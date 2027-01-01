@@ -274,17 +274,7 @@ public class FxScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         int modeClicked = StockMarketScreen.hitTestTopModeTabs(winX, winY, winW, mouseX, mouseY);
-        if (modeClicked == 0) {
-            StockMarketScreen.playClickSound();
-            Minecraft.getInstance().setScreen(new StockMarketScreen(0));
-            return true;
-        } else if (modeClicked == 2) {
-            StockMarketScreen.playClickSound();
-            Minecraft.getInstance().setScreen(new LoanScreen());
-            return true;
-        } else if (modeClicked == 3) {
-            StockMarketScreen.playClickSound();
-            Minecraft.getInstance().setScreen(new PositionsScreen());
+        if (modeClicked >= 0 && modeClicked != 1 && StockMarketScreen.handleTopModeTabClick(modeClicked)) {
             return true;
         }
 

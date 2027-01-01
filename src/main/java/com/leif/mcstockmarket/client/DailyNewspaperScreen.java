@@ -9,14 +9,12 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 
 /**
- * v1.9.0 "The Block Street Daily" Newspaper Screen:
- * Opened directly by right-clicking DailyNewspaperItem in the player's backpack (or via Stock Phone / /stock daily).
- * Editorial warm-parchment broadsheet showing Macro Season, Top Gainer & Loser, Headlines,
- * Today's Vending Spotlight, Earnings Countdown, and Server Wealth Leader!
+ * v1.9.1 "The Block Street Daily" Newspaper Screen (100% razor-sharp, ZERO Gaussian blur!):
+ * Opened directly by right-clicking DailyNewspaperItem in your backpack, via top tab [Daily], or /stock daily.
  */
 public class DailyNewspaperScreen extends Screen {
-    private static final int W = 344;
-    private static final int H = 224;
+    private static final int W = 352;
+    private static final int H = 228;
 
     public DailyNewspaperScreen() {
         super(Component.translatable("gui.mc_stock_market.newspaper.title"));
@@ -49,15 +47,36 @@ public class DailyNewspaperScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(g, mouseX, mouseY, partialTick);
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Intentionally do NOT call super.renderBackground() so MC 1.21.1's Gaussian blur shader NEVER fogs the newspaper!
+        g.fill(0, 0, this.width, this.height, 0xB0090D14);
         int x0 = (this.width - W) / 2;
         int y0 = (this.height - H) / 2;
 
-        // Warm editorial newsprint broadsheet with dark charcoal ink borders
+        // Crisp warm editorial newsprint broadsheet with dark charcoal ink borders
         g.fill(x0 - 3, y0 - 3, x0 + W + 3, y0 + H + 3, 0xFF3E3529);
         g.fill(x0, y0, x0 + W, y0 + H, 0xFFF3EBD8);
         g.renderOutline(x0 + 4, y0 + 4, W - 8, H - 8, 0xFF5C4F3E);
+
+        // Double editorial divider rule & Macro Banner box
+        g.fill(x0 + 8, y0 + 32, x0 + W - 8, y0 + 34, 0xFF2B241C);
+        g.fill(x0 + 8, y0 + 35, x0 + W - 8, y0 + 36, 0xFF7A6D5C);
+        g.fill(x0 + 10, y0 + 40, x0 + W - 10, y0 + 68, 0xFFE6DCC5);
+        g.renderOutline(x0 + 10, y0 + 40, W - 20, 28, 0xFF9C8B74);
+
+        // Center column rule
+        int midX = x0 + W / 2;
+        g.fill(midX, y0 + 74, midX + 1, y0 + H - 28, 0xFFB8A992);
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Render crisp zero-blur backdrop + buttons FIRST, then sharp text on top!
+        super.render(g, mouseX, mouseY, partialTick);
+
+        int x0 = (this.width - W) / 2;
+        int y0 = (this.height - H) / 2;
+        int midX = x0 + W / 2;
 
         // Masthead
         g.drawCenteredString(this.font, Component.translatable("gui.mc_stock_market.newspaper.masthead"),
@@ -71,13 +90,7 @@ public class DailyNewspaperScreen extends Screen {
                 + " (" + ClientMarketData.macroDaysLeft() + "d)";
         g.drawString(this.font, seasonBadge, x0 + W - 10 - this.font.width(seasonBadge), y0 + 21, 0xFF9A3412, false);
 
-        // Double editorial divider rule
-        g.fill(x0 + 8, y0 + 32, x0 + W - 8, y0 + 34, 0xFF2B241C);
-        g.fill(x0 + 8, y0 + 35, x0 + W - 8, y0 + 36, 0xFF7A6D5C);
-
-        // Macro Economy Banner
-        g.fill(x0 + 10, y0 + 40, x0 + W - 10, y0 + 68, 0xFFE6DCC5);
-        g.renderOutline(x0 + 10, y0 + 40, W - 20, 28, 0xFF9C8B74);
+        // Macro Economy Banner text
         g.drawString(this.font, Component.translatable(season.getDescTranslationKey()),
                 x0 + 15, y0 + 44, 0xFF292018, false);
         String macroRates = Component.translatable("gui.mc_stock_market.newspaper.macro_rates",
@@ -85,10 +98,6 @@ public class DailyNewspaperScreen extends Screen {
                 String.format("%.0f", season.getVendingSellMultiplier() * 100.0),
                 String.format("%.0f", season.getVendingBuybackMultiplier() * 100.0)).getString();
         g.drawString(this.font, macroRates, x0 + 15, y0 + 56, 0xFF5B4A38, false);
-
-        // Two-Column Newspaper Layout (Left: Market & Headlines | Right: Vending & Server Pulse)
-        int midX = x0 + W / 2;
-        g.fill(midX, y0 + 74, midX + 1, y0 + H - 28, 0xFFB8A992);
 
         // LEFT COLUMN: Top Gainer & Loser + Headlines
         int lx = x0 + 12;
@@ -178,8 +187,6 @@ public class DailyNewspaperScreen extends Screen {
 
         g.drawString(this.font, Component.translatable("gui.mc_stock_market.newspaper.footer"),
                 x0 + 10, y0 + H - 18, 0xFF7A6D5C, false);
-
-        super.render(g, mouseX, mouseY, partialTick);
     }
 
     private String trimFit(String s, int maxPx) {

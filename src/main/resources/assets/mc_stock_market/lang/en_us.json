@@ -750,5 +750,6 @@
   "advancement.mc_stock_market.relic_collector.title": "Relic Connoisseur",
   "advancement.mc_stock_market.relic_collector.desc": "Possess all 3 Financial Relics at once (Abacus, Watch & Talisman)",
   "advancement.mc_stock_market.net_worth_100k.title": "Block Street Tycoon",
-  "advancement.mc_stock_market.net_worth_100k.desc": "Surpass 100,000 CR in total personal net worth!"
+  "advancement.mc_stock_market.net_worth_100k.desc": "Surpass 100,000 CR in total personal net worth!",
+  "gui.mc_stock_market.btn_relic_bar_inv": "Relic Bar"
 }

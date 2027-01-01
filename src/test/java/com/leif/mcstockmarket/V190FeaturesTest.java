@@ -131,4 +131,20 @@ public class V190FeaturesTest {
         assertEquals(22, count, "Expected all 22 vanilla L-key financial advancements");
         assertTrue(Files.exists(Path.of("src/main/resources/data/mc_stock_market/recipe/daily_newspaper.json")));
     }
+
+    @Test
+    void allClientScreensOverrideRenderBackgroundSafely() throws Exception {
+        Path clientDir = Path.of("src/main/java/com/leif/mcstockmarket/client");
+        try (var stream = Files.list(clientDir)) {
+            var screens = stream.filter(p -> p.getFileName().toString().endsWith("Screen.java")).toList();
+            assertTrue(screens.size() >= 14, "Expected all client Screen classes");
+            for (Path s : screens) {
+                String src = Files.readString(s);
+                assertTrue(src.contains("void renderBackground("),
+                        "Screen MUST override renderBackground to prevent MC 1.21.1 Gaussian blur fog: " + s.getFileName());
+                assertFalse(src.contains("this.renderBackground(") && src.contains("super.render("),
+                        "Screen MUST NOT call both this.renderBackground() and super.render() (double-blur bug): " + s.getFileName());
+            }
+        }
+    }
 }

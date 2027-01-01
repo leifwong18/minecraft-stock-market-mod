@@ -29,6 +29,10 @@ public class InsiderPocketWatchItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (!level.isClientSide() && player instanceof ServerPlayer sp) {
+            if (sp.isShiftKeyDown()) {
+                ModNetwork.syncToPlayer(sp, true, ModNetwork.TAB_RELIC_BAR);
+                return InteractionResultHolder.sidedSuccess(stack, false);
+            }
             if (RelicHelper.equipFromHand(sp, hand)) {
                 ModNetwork.syncToPlayer(sp, false, 0);
                 return InteractionResultHolder.sidedSuccess(sp.getItemInHand(hand), false);

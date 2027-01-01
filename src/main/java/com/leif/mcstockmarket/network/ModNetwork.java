@@ -946,6 +946,8 @@ public class ModNetwork {
         MarketEngine engine = data.getEngine();
         VendingMarketService vm = data.getVendingMarket();
         switch (payload.action()) {
+            case "OPEN_RELIC_BAR" -> syncToPlayer(player, true, TAB_RELIC_BAR);
+            case "OPEN_NEWSPAPER" -> syncToPlayer(player, true, TAB_NEWSPAPER);
             case "RELIC_EQUIP" -> {
                 int slot = 0;
                 try { slot = Integer.parseInt(payload.symbol()); } catch (Exception ignored) {}

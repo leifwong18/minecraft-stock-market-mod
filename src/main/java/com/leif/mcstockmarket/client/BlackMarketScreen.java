@@ -15,11 +15,11 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.List;
 
 /**
- * v1.9.0 Black Market Wandering Trader independent GUI:
+ * v1.9.1 Black Market Wandering Trader independent GUI (100% razor-sharp, ZERO Gaussian blur!):
  * Dark obsidian-purple underground Wall Street UI paying directly in CR!
  */
 public class BlackMarketScreen extends Screen {
-    private static final int W = 336;
+    private static final int W = 342;
     private static final int H = 228;
 
     public BlackMarketScreen() {
@@ -71,16 +71,32 @@ public class BlackMarketScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(g, mouseX, mouseY, partialTick);
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Zero Gaussian blur: crisp dark obsidian-purple panel!
+        g.fill(0, 0, this.width, this.height, 0xB0090610);
         int x0 = (this.width - W) / 2;
         int y0 = (this.height - H) / 2;
 
-        // Underground dark-purple obsidian panel
         g.fill(x0 - 2, y0 - 2, x0 + W + 2, y0 + H + 2, 0xFF140D22);
         g.fill(x0, y0, x0 + W, y0 + H, 0xFF1C132D);
         g.fill(x0, y0, x0 + W, y0 + 24, 0xFF120B1F);
         g.fill(x0, y0 + 24, x0 + W, y0 + 25, 0xFFA855F7);
+
+        List<ClientMarketData.BmOfferEntry> offers = ClientMarketData.bmOffers();
+        for (int i = 0; i < Math.min(5, offers.size()); i++) {
+            ClientMarketData.BmOfferEntry o = offers.get(i);
+            int rowY = y0 + 44 + i * 32;
+            g.fill(x0 + 10, rowY, x0 + W - 10, rowY + 29, o.remaining() > 0 ? 0xFF281C3E : 0xFF1A1525);
+            g.renderOutline(x0 + 10, rowY, W - 20, 29, o.remaining() > 0 ? 0xFF7E22CE : 0xFF3B2D54);
+        }
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick);
+
+        int x0 = (this.width - W) / 2;
+        int y0 = (this.height - H) / 2;
 
         g.drawString(this.font, Component.translatable("gui.mc_stock_market.bm.title"),
                 x0 + 12, y0 + 8, 0xFFE9D5FF, true);
@@ -94,8 +110,6 @@ public class BlackMarketScreen extends Screen {
         for (int i = 0; i < Math.min(5, offers.size()); i++) {
             ClientMarketData.BmOfferEntry o = offers.get(i);
             int rowY = y0 + 44 + i * 32;
-            g.fill(x0 + 10, rowY, x0 + W - 10, rowY + 29, o.remaining() > 0 ? 0xFF281C3E : 0xFF1A1525);
-            g.renderOutline(x0 + 10, rowY, W - 20, 29, o.remaining() > 0 ? 0xFF7E22CE : 0xFF3B2D54);
 
             ResourceLocation rl = ResourceLocation.tryParse(o.itemId());
             Item item = rl != null ? BuiltInRegistries.ITEM.get(rl) : Items.PAPER;
@@ -103,8 +117,7 @@ public class BlackMarketScreen extends Screen {
 
             g.drawString(this.font, Component.translatable(o.nameKey()),
                     x0 + 36, rowY + 4, o.remaining() > 0 ? 0xFFF5D0FE : 0xFF6B7280, true);
-            String desc = Component.translatable(o.descKey()).getString();
-            if (desc.length() > 38) desc = desc.substring(0, 37) + "...";
+            String desc = this.font.plainSubstrByWidth(Component.translatable(o.descKey()).getString(), 170);
             g.drawString(this.font, desc, x0 + 36, rowY + 16, 0xFFA78BFA, false);
 
             String priceTxt = String.format("%.1f CR (%d/%d)", o.price(), o.remaining(), o.maxStock());
@@ -112,13 +125,10 @@ public class BlackMarketScreen extends Screen {
                     o.remaining() > 0 ? 0xFFFACC15 : 0xFF6B7280, false);
         }
 
-        // Live feedback toast bar
         ClientMarketData.GuiFeedback fb = ClientMarketData.activeFeedback();
         if (fb != null) {
             g.drawString(this.font, fb.message(), x0 + 12, y0 + H - 18,
                     fb.success() ? 0xFF4ADE80 : 0xFFF87171, false);
         }
-
-        super.render(g, mouseX, mouseY, partialTick);
     }
 }

@@ -233,17 +233,7 @@ public class PositionsScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         int modeClicked = StockMarketScreen.hitTestTopModeTabs(winX, winY, winW, mouseX, mouseY);
-        if (modeClicked == 0) {
-            StockMarketScreen.playClickSound();
-            Minecraft.getInstance().setScreen(new StockMarketScreen(0));
-            return true;
-        } else if (modeClicked == 1) {
-            StockMarketScreen.playClickSound();
-            Minecraft.getInstance().setScreen(new FxScreen());
-            return true;
-        } else if (modeClicked == 2) {
-            StockMarketScreen.playClickSound();
-            Minecraft.getInstance().setScreen(new LoanScreen());
+        if (modeClicked >= 0 && modeClicked != 3 && StockMarketScreen.handleTopModeTabClick(modeClicked)) {
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);

@@ -750,5 +750,6 @@
   "advancement.mc_stock_market.relic_collector.title": "圣物收藏家",
   "advancement.mc_stock_market.relic_collector.desc": "同时集齐黄金算盘、内幕怀表与避险护符三件圣物",
   "advancement.mc_stock_market.net_worth_100k.title": "方块首富",
-  "advancement.mc_stock_market.net_worth_100k.desc": "个人总净资产突破 100,000 CR 巅峰！"
+  "advancement.mc_stock_market.net_worth_100k.desc": "个人总净资产突破 100,000 CR 巅峰！",
+  "gui.mc_stock_market.btn_relic_bar_inv": "圣物栏"
 }

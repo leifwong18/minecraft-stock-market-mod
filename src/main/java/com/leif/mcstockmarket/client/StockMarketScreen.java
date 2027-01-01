@@ -134,16 +134,6 @@ public class StockMarketScreen extends Screen {
         TraderRank rank = currentRank();
 
         int btnY = chartY + 3;
-        // Top-right header quick buttons: [Relic Bar] & [Daily Newspaper]
-        addRenderableWidget(Button.builder(
-                Component.translatable("gui.mc_stock_market.btn_relic_bar"),
-                b -> { if (this.minecraft != null) this.minecraft.setScreen(new RelicBarScreen()); }
-        ).bounds(winX + winW - 102, winY + 6, 48, 15).build());
-        addRenderableWidget(Button.builder(
-                Component.translatable("gui.mc_stock_market.btn_daily_news"),
-                b -> { if (this.minecraft != null) this.minecraft.setScreen(new DailyNewspaperScreen()); }
-        ).bounds(winX + winW - 52, winY + 6, 46, 15).build());
-
         addRenderableWidget(Button.builder(
                 Component.translatable(candlestickMode ? "gui.mc_stock_market.chart.kline" : "gui.mc_stock_market.chart.line"),
                 b -> {
@@ -388,17 +378,7 @@ public class StockMarketScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         int modeClicked = hitTestTopModeTabs(winX, winY, winW, mouseX, mouseY);
-        if (modeClicked == 1) {
-            playClickSound();
-            Minecraft.getInstance().setScreen(new FxScreen());
-            return true;
-        } else if (modeClicked == 2) {
-            playClickSound();
-            Minecraft.getInstance().setScreen(new LoanScreen());
-            return true;
-        } else if (modeClicked == 3) {
-            playClickSound();
-            Minecraft.getInstance().setScreen(new PositionsScreen());
+        if (modeClicked >= 0 && modeClicked != 0 && handleTopModeTabClick(modeClicked)) {
             return true;
         }
 
@@ -926,15 +906,15 @@ public class StockMarketScreen extends Screen {
         g.drawString(this.font, clipped, winX + 27, ty + 5, GOLD, true);
     }
 
-    // ==================== Shared Top 4 Mode Switcher Tabs & MC UI Primitives ====================
+    // ==================== Shared Top 6 Mode Switcher Tabs & MC UI Primitives ====================
 
     private static int topModeTabWidth(int winW) {
-        return Math.min(110, Math.max(72, (winW - 12 - MODE_TAB_GAP * 3) / 4));
+        return Math.min(84, Math.max(58, (winW - 12 - MODE_TAB_GAP * 5) / 6));
     }
 
     /**
-     * Top Creative-Inventory style Mode Tabs (4 Dedicated Halls!):
-     * 0 = Stock Exchange | 1 = Central Bank FX | 2 = Commercial Loans | 3 = Positions
+     * Top Creative-Inventory style Mode Tabs (6 Dedicated Tabs!):
+     * 0 = Stock Exchange | 1 = Central Bank FX | 2 = Commercial Loans | 3 = Positions | 4 = Relics | 5 = Daily
      */
     static void renderTopModeTabs(GuiGraphics g, Font font, int winX, int winY, int winW,
                                   int activeMode, int mouseX, int mouseY) {
@@ -945,16 +925,20 @@ public class StockMarketScreen extends Screen {
                 Component.translatable("gui.mc_stock_market.mode.loan"),
                 openContracts > 0
                         ? Component.translatable("gui.mc_stock_market.mode.positions_n", openContracts)
-                        : Component.translatable("gui.mc_stock_market.mode.positions")
+                        : Component.translatable("gui.mc_stock_market.mode.positions"),
+                Component.translatable("gui.mc_stock_market.btn_relic_bar"),
+                Component.translatable("gui.mc_stock_market.btn_daily_news")
         };
         ItemStack[] icons = {
                 new ItemStack(ModItems.STOCK_CERTIFICATE.get()),
                 new ItemStack(Items.EMERALD),
                 new ItemStack(Items.GOLD_INGOT),
-                new ItemStack(Items.CHEST)
+                new ItemStack(Items.CHEST),
+                new ItemStack(ModItems.GOLDEN_ABACUS.get()),
+                new ItemStack(ModItems.DAILY_NEWSPAPER.get())
         };
         int tabW = topModeTabWidth(winW);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 6; i++) {
             int tx = winX + 6 + i * (tabW + MODE_TAB_GAP);
             boolean active = (i == activeMode);
             int ty = active ? winY - 19 : winY - 16;
@@ -972,20 +956,34 @@ public class StockMarketScreen extends Screen {
             g.fill(tx + 1, ty + 1, tx + 2, ty + th, hi);
             g.fill(tx + tabW - 2, ty + 2, tx + tabW - 1, ty + th, sh);
 
-            g.renderItem(icons[i], tx + 4, ty + (active ? 2 : 1));
-            String clipped = font.plainSubstrByWidth(labels[i].getString(), tabW - 24);
-            g.drawString(font, clipped, tx + 22, ty + (active ? 6 : 5), active ? MC_INK : 0xFFF0F0F0, !active);
+            g.renderItem(icons[i], tx + 3, ty + (active ? 2 : 1));
+            String clipped = font.plainSubstrByWidth(labels[i].getString(), Math.max(16, tabW - 22));
+            g.drawString(font, clipped, tx + 20, ty + (active ? 6 : 5), active ? MC_INK : 0xFFF0F0F0, !active);
         }
     }
 
     static int hitTestTopModeTabs(int winX, int winY, int winW, double mouseX, double mouseY) {
         if (mouseY < winY - 20 || mouseY > winY) return -1;
         int tabW = topModeTabWidth(winW);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 6; i++) {
             int tx = winX + 6 + i * (tabW + MODE_TAB_GAP);
             if (mouseX >= tx && mouseX < tx + tabW) return i;
         }
         return -1;
+    }
+
+    static boolean handleTopModeTabClick(int modeClicked) {
+        playClickSound();
+        switch (modeClicked) {
+            case 0 -> Minecraft.getInstance().setScreen(new StockMarketScreen(0));
+            case 1 -> Minecraft.getInstance().setScreen(new FxScreen());
+            case 2 -> Minecraft.getInstance().setScreen(new LoanScreen());
+            case 3 -> Minecraft.getInstance().setScreen(new PositionsScreen());
+            case 4 -> PacketDistributor.sendToServer(new TradeActionPayload("OPEN_RELIC_BAR", "", 0, 0.0, 0));
+            case 5 -> PacketDistributor.sendToServer(new TradeActionPayload("OPEN_NEWSPAPER", "", 0, 0.0, 0));
+            default -> { return false; }
+        }
+        return true;
     }
 
     static String stripFormatting(String s) {
