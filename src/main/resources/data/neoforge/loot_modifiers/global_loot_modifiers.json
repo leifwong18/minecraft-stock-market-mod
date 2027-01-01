@@ -1,8 +1,9 @@
 {
   "replace": false,
   "entries": [
-    "mc_stock_market:village_and_coastal_loot",
-    "mc_stock_market:dungeon_standard_loot",
-    "mc_stock_market:dungeon_high_tier_loot"
+    "mc_stock_market:tier0_common_loot",
+    "mc_stock_market:tier1_standard_loot",
+    "mc_stock_market:tier2_hard_loot",
+    "mc_stock_market:tier3_endgame_loot"
   ]
 }

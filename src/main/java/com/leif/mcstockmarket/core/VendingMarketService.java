@@ -8,31 +8,32 @@ import java.util.Random;
 import java.util.UUID;
 
 /**
- * Pure-Java Dual-Mode CR Vending Market & Online Express Delivery Engine (v1.8.0):
+ * Pure-Java Dual-Mode CR Vending Market & Consolidated Online Express Engine (v1.8.1):
  * 1) System Daily Market (singleplayer & multiplayer):
- *    - 48 curated items across 4 categories (Building, Mining/Tech, Farm/Supply, Rare/Luxury).
- *    - Automatically rotates 16 daily sell offers (4 per category!) + 8 daily buyback offers each Minecraft day.
- *    - Market-driven pricing anchored to 1 Emerald = 10 CR; luxury items use gentle elasticity so prices stay sane.
+ *    - 72 curated items across 4 categories (Building, Mining/Tech, Farm/Supply, Rare/Luxury).
+ *    - Automatically rotates 28 daily sell offers (7 per category!) + 14 daily buyback offers each MC day.
+ *    - Fixed rotation monotonicity so manual refreshes never roll back during snapshot sync.
  *    - Strict anti-arbitrage spread: buyback ratio 0.75x < sell price >= 1.00x.
  * 2) Server-Wide Player Free Market:
  *    - Global cloud consignment board shared across ALL CR Vending Machines on the server.
- *    - Preserves full serialized item data (enchantments, shulker contents, stock certificates, relic durability).
- * 3) Handheld Online Express Shop:
- *    - Place orders anywhere in the world for a modest shipping fee (5%, min 3 CR, max 25 CR).
- *    - Arrives after 1 Minecraft day (24,000 ticks) as a single 1-slot Express Parcel with animated unboxing.
- *    - 100% refundable at any time BEFORE delivery!
+ * 3) Handheld Online Express Shop with Same-Day Parcel Consolidation:
+ *    - Modest 5% shipping fee (min 3 CR, max 25 CR); 100% refundable anytime before delivery.
+ *    - Multiple orders placed on the SAME Minecraft day align to the same arrival time, consolidate
+ *      into ONE single 1-slot Express Parcel containing all items, and automatically refund 50% of
+ *      the extra orders' shipping fees back to the player's CR balance!
  */
 public class VendingMarketService {
-    public static final int DAILY_SELL_SLOTS = 16;   // 4 per category
-    public static final int DAILY_BUYBACK_SLOTS = 8; // 8 daily buybacks
+    public static final int DAILY_SELL_SLOTS = 28;    // 7 per category
+    public static final int DAILY_BUYBACK_SLOTS = 14; // 14 daily buybacks
     public static final int MAX_LISTINGS_PER_PLAYER = 8;
-    public static final int MAX_PENDING_ORDERS_PER_PLAYER = 12;
+    public static final int MAX_PENDING_ORDERS_PER_PLAYER = 16;
     public static final double FREE_MARKET_TAX_RATE = 0.02;
     public static final double BUYBACK_RATIO = 0.75;
     public static final long DELIVERY_DELAY_TICKS = 24_000L; // 1 Minecraft day
     public static final double SHIPPING_RATE = 0.05;
     public static final double MIN_SHIPPING_CR = 3.0;
     public static final double MAX_SHIPPING_CR = 25.0;
+    public static final double BUNDLE_SHIPPING_REFUND_RATE = 0.50; // 50% refund on extra same-day orders' shipping
 
     public enum VendingCategory {
         BUILDING("building"),
@@ -115,11 +116,6 @@ public class VendingMarketService {
         public void incrementUsed() { if (usedStock < maxStock) usedStock++; }
         public void decrementUsed() { if (usedStock > 0) usedStock--; }
 
-        /**
-         * Live price anchored to 1 Emerald = 10 CR.
-         * Standard goods track linked stock moderately (0.55 elasticity);
-         * Rare/Luxury goods use gentle 0.25 elasticity so prices stay prestigious and fair.
-         */
         public double computeLivePrice(MarketEngine engine) {
             double stockPrice = engine.getStock(linkedStock).getPrice();
             double ratio = Math.max(0.45, Math.min(2.20, stockPrice / 100.0));
@@ -172,10 +168,6 @@ public class VendingMarketService {
         public String getSerializedNbt() { return serializedNbt; }
     }
 
-    /**
-     * Pending Handheld Online Shop Order: ships after 1 Minecraft day (24,000 ticks)
-     * as a 1-slot Express Parcel; 100% refundable at any time before delivery!
-     */
     public static class OnlineOrder {
         private final UUID orderId;
         private final UUID buyerId;
@@ -218,85 +210,127 @@ public class VendingMarketService {
         public long getRemainingTicks(long currentTick) { return Math.max(0L, deliverAtTick - currentTick); }
     }
 
+    public record ConsolidatedShipment(
+            List<OnlineOrder> orders,
+            double netPaidCr,
+            double shippingRefundCr
+    ) {}
+
     // =========================================================================
-    // 48-ITEM EXPANDED CATEGORIZED CATALOG (4 categories x 10-14 items each!)
+    // 72-ITEM EXPANDED CATEGORIZED SELL CATALOG (20 Build / 18 Tech / 16 Supply / 18 Rare)
     // =========================================================================
     private static final List<CatalogItem> SELL_CATALOG = List.of(
-            // --- 1. BUILDING & ARCHITECTURE (14 items) ---
+            // --- 1. BUILDING & ARCHITECTURE (20 items) ---
             new CatalogItem("bld_bricks",      "minecraft:stone_bricks",          32, StockId.BKC, VendingCategory.BUILDING, 10.0, 16),
             new CatalogItem("bld_deepslate",   "minecraft:deepslate_bricks",      32, StockId.BKC, VendingCategory.BUILDING, 12.0, 16),
-            new CatalogItem("bld_quartz",      "minecraft:quartz_block",          16, StockId.BKC, VendingCategory.BUILDING, 18.0, 12),
+            new CatalogItem("bld_quartz",      "minecraft:quartz_block",          16, StockId.BKC, VendingCategory.BUILDING, 18.0, 14),
             new CatalogItem("bld_smooth",      "minecraft:smooth_stone",          32, StockId.BKC, VendingCategory.BUILDING, 12.0, 16),
             new CatalogItem("bld_concrete",    "minecraft:white_concrete",        32, StockId.BKC, VendingCategory.BUILDING, 14.0, 14),
+            new CatalogItem("bld_black_conc",  "minecraft:black_concrete",        32, StockId.BKC, VendingCategory.BUILDING, 14.0, 14),
             new CatalogItem("bld_terracotta",  "minecraft:terracotta",            32, StockId.BKC, VendingCategory.BUILDING, 12.0, 14),
+            new CatalogItem("bld_calcite",     "minecraft:calcite",               32, StockId.BKC, VendingCategory.BUILDING, 16.0, 14),
             new CatalogItem("bld_dark_oak",    "minecraft:dark_oak_log",          32, StockId.BKC, VendingCategory.BUILDING, 14.0, 14),
+            new CatalogItem("bld_spruce",      "minecraft:spruce_log",            32, StockId.BKC, VendingCategory.BUILDING, 12.0, 14),
+            new CatalogItem("bld_cherry",      "minecraft:cherry_log",            32, StockId.BKC, VendingCategory.BUILDING, 16.0, 14),
             new CatalogItem("bld_moss",        "minecraft:moss_block",            32, StockId.VAG, VendingCategory.BUILDING, 12.0, 14),
             new CatalogItem("bld_lantern",     "minecraft:lantern",                8, StockId.BKC, VendingCategory.BUILDING, 14.0, 12),
+            new CatalogItem("bld_soul_lant",   "minecraft:soul_lantern",           8, StockId.BKC, VendingCategory.BUILDING, 16.0, 12),
             new CatalogItem("bld_sea_lantern", "minecraft:sea_lantern",            6, StockId.BKC, VendingCategory.BUILDING, 24.0, 10),
+            new CatalogItem("bld_froglight",   "minecraft:pearlescent_froglight",  6, StockId.BKC, VendingCategory.BUILDING, 28.0, 10),
             new CatalogItem("bld_prismarine",  "minecraft:prismarine_bricks",     24, StockId.BKC, VendingCategory.BUILDING, 22.0, 12),
             new CatalogItem("bld_tinted",      "minecraft:tinted_glass",          16, StockId.BKC, VendingCategory.BUILDING, 20.0, 12),
             new CatalogItem("bld_copper",      "minecraft:copper_block",           8, StockId.DSM, VendingCategory.BUILDING, 18.0, 12),
             new CatalogItem("bld_obsidian",    "minecraft:obsidian",               8, StockId.BKC, VendingCategory.BUILDING, 26.0, 10),
 
-            // --- 2. MINING & REDSTONE TECH (12 items) ---
+            // --- 2. MINING & REDSTONE TECH (18 items) ---
             new CatalogItem("tec_coal",        "minecraft:coal",                  16, StockId.DSM, VendingCategory.MINING_TECH, 10.0, 16),
-            new CatalogItem("tec_iron",        "minecraft:iron_ingot",             8, StockId.DSM, VendingCategory.MINING_TECH, 18.0, 12),
-            new CatalogItem("tec_gold",        "minecraft:gold_ingot",             6, StockId.DSM, VendingCategory.MINING_TECH, 22.0, 10),
+            new CatalogItem("tec_iron",        "minecraft:iron_ingot",             8, StockId.DSM, VendingCategory.MINING_TECH, 18.0, 14),
+            new CatalogItem("tec_gold",        "minecraft:gold_ingot",             6, StockId.DSM, VendingCategory.MINING_TECH, 22.0, 12),
             new CatalogItem("tec_redstone",    "minecraft:redstone",              24, StockId.RST, VendingCategory.MINING_TECH, 16.0, 14),
-            new CatalogItem("tec_quartz",      "minecraft:quartz",                16, StockId.RST, VendingCategory.MINING_TECH, 16.0, 12),
-            new CatalogItem("tec_lapis",       "minecraft:lapis_lazuli",          16, StockId.DSM, VendingCategory.MINING_TECH, 16.0, 12),
+            new CatalogItem("tec_quartz",      "minecraft:quartz",                16, StockId.RST, VendingCategory.MINING_TECH, 16.0, 14),
+            new CatalogItem("tec_lapis",       "minecraft:lapis_lazuli",          16, StockId.DSM, VendingCategory.MINING_TECH, 16.0, 14),
             new CatalogItem("tec_amethyst",    "minecraft:amethyst_shard",        16, StockId.DSM, VendingCategory.MINING_TECH, 18.0, 12),
             new CatalogItem("tec_glowstone",   "minecraft:glowstone",              8, StockId.RST, VendingCategory.MINING_TECH, 18.0, 12),
             new CatalogItem("tec_slime",       "minecraft:slime_ball",             6, StockId.RST, VendingCategory.MINING_TECH, 24.0, 10),
-            new CatalogItem("tec_xp",          "minecraft:experience_bottle",      4, StockId.RST, VendingCategory.MINING_TECH, 24.0, 10),
-            new CatalogItem("tec_pearl",       "minecraft:ender_pearl",            4, StockId.EEX, VendingCategory.MINING_TECH, 24.0, 10),
-            new CatalogItem("tec_blaze",       "minecraft:blaze_rod",              3, StockId.IGS, VendingCategory.MINING_TECH, 28.0, 8),
+            new CatalogItem("tec_observer",    "minecraft:observer",               4, StockId.RST, VendingCategory.MINING_TECH, 22.0, 10),
+            new CatalogItem("tec_hopper",      "minecraft:hopper",                 4, StockId.RST, VendingCategory.MINING_TECH, 28.0, 10),
+            new CatalogItem("tec_piston",      "minecraft:sticky_piston",          4, StockId.RST, VendingCategory.MINING_TECH, 24.0, 10),
+            new CatalogItem("tec_sculk",       "minecraft:sculk_sensor",           2, StockId.RST, VendingCategory.MINING_TECH, 34.0, 8),
+            new CatalogItem("tec_rail",        "minecraft:powered_rail",           8, StockId.EEX, VendingCategory.MINING_TECH, 24.0, 12),
+            new CatalogItem("tec_xp",          "minecraft:experience_bottle",      4, StockId.RST, VendingCategory.MINING_TECH, 24.0, 12),
+            new CatalogItem("tec_pearl",       "minecraft:ender_pearl",            4, StockId.EEX, VendingCategory.MINING_TECH, 24.0, 12),
+            new CatalogItem("tec_blaze",       "minecraft:blaze_rod",              3, StockId.IGS, VendingCategory.MINING_TECH, 28.0, 10),
+            new CatalogItem("tec_breeze",      "minecraft:breeze_rod",             3, StockId.IGS, VendingCategory.MINING_TECH, 36.0, 8),
 
-            // --- 3. FARMING, FOOD & COMBAT SUPPLIES (10 items) ---
-            new CatalogItem("sup_arrow",       "minecraft:arrow",                 24, StockId.IGS, VendingCategory.FARM_SUPPLY, 12.0, 14),
-            new CatalogItem("sup_firework",    "minecraft:firework_rocket",       16, StockId.EEX, VendingCategory.FARM_SUPPLY, 14.0, 14),
-            new CatalogItem("sup_carrot",      "minecraft:golden_carrot",          8, StockId.VAG, VendingCategory.FARM_SUPPLY, 16.0, 12),
+            // --- 3. FARMING, FOOD & COMBAT SUPPLIES (16 items) ---
+            new CatalogItem("sup_arrow",       "minecraft:arrow",                 24, StockId.IGS, VendingCategory.FARM_SUPPLY, 12.0, 16),
+            new CatalogItem("sup_spectral",    "minecraft:spectral_arrow",        16, StockId.IGS, VendingCategory.FARM_SUPPLY, 18.0, 12),
+            new CatalogItem("sup_firework",    "minecraft:firework_rocket",       16, StockId.EEX, VendingCategory.FARM_SUPPLY, 14.0, 16),
+            new CatalogItem("sup_wind_chg",    "minecraft:wind_charge",           16, StockId.EEX, VendingCategory.FARM_SUPPLY, 20.0, 12),
+            new CatalogItem("sup_carrot",      "minecraft:golden_carrot",          8, StockId.VAG, VendingCategory.FARM_SUPPLY, 16.0, 14),
             new CatalogItem("sup_steak",       "minecraft:cooked_beef",           12, StockId.VAG, VendingCategory.FARM_SUPPLY, 14.0, 14),
+            new CatalogItem("sup_pork",        "minecraft:cooked_porkchop",       12, StockId.VAG, VendingCategory.FARM_SUPPLY, 14.0, 14),
             new CatalogItem("sup_bonemeal",    "minecraft:bone_meal",             32, StockId.VAG, VendingCategory.FARM_SUPPLY, 12.0, 16),
             new CatalogItem("sup_bamboo",      "minecraft:bamboo_block",          16, StockId.VAG, VendingCategory.FARM_SUPPLY, 12.0, 14),
             new CatalogItem("sup_honey",       "minecraft:honey_bottle",           4, StockId.VAG, VendingCategory.FARM_SUPPLY, 18.0, 10),
-            new CatalogItem("sup_phantom",     "minecraft:phantom_membrane",       4, StockId.IGS, VendingCategory.FARM_SUPPLY, 26.0, 8),
+            new CatalogItem("sup_leather",     "minecraft:leather",               12, StockId.VAG, VendingCategory.FARM_SUPPLY, 16.0, 12),
+            new CatalogItem("sup_bookshelf",   "minecraft:bookshelf",              6, StockId.BKC, VendingCategory.FARM_SUPPLY, 22.0, 10),
+            new CatalogItem("sup_tnt",         "minecraft:tnt",                    4, StockId.IGS, VendingCategory.FARM_SUPPLY, 26.0, 10),
+            new CatalogItem("sup_phantom",     "minecraft:phantom_membrane",       4, StockId.IGS, VendingCategory.FARM_SUPPLY, 26.0, 10),
             new CatalogItem("sup_crying_obs",  "minecraft:crying_obsidian",        4, StockId.EEX, VendingCategory.FARM_SUPPLY, 32.0, 8),
-            new CatalogItem("sup_gapple",      "minecraft:golden_apple",           1, StockId.VAG, VendingCategory.FARM_SUPPLY, 40.0, 6),
+            new CatalogItem("sup_gapple",      "minecraft:golden_apple",           1, StockId.VAG, VendingCategory.FARM_SUPPLY, 40.0, 8),
 
-            // --- 4. RARE & LUXURY TREASURES (12 high-value CR sinks!) ---
+            // --- 4. RARE & LUXURY TREASURES (18 high-value CR sinks!) ---
             new CatalogItem("rar_nametag",     "minecraft:name_tag",               1, StockId.EEX, VendingCategory.RARE_LUXURY, 45.0, 4),
             new CatalogItem("rar_saddle",      "minecraft:saddle",                 1, StockId.VAG, VendingCategory.RARE_LUXURY, 55.0, 4),
+            new CatalogItem("rar_lead",        "minecraft:lead",                   4, StockId.VAG, VendingCategory.RARE_LUXURY, 26.0, 6),
             new CatalogItem("rar_sponge",      "minecraft:sponge",                 2, StockId.BKC, VendingCategory.RARE_LUXURY, 90.0, 4),
+            new CatalogItem("rar_end_rod",     "minecraft:end_rod",                8, StockId.BKC, VendingCategory.RARE_LUXURY, 64.0, 6),
+            new CatalogItem("rar_chorus",      "minecraft:chorus_fruit",          16, StockId.EEX, VendingCategory.RARE_LUXURY, 38.0, 6),
+            new CatalogItem("rar_nautilus",    "minecraft:nautilus_shell",         2, StockId.BKC, VendingCategory.RARE_LUXURY, 85.0, 4),
             new CatalogItem("rar_endcrystal",  "minecraft:end_crystal",            1, StockId.EEX, VendingCategory.RARE_LUXURY, 120.0, 3),
+            new CatalogItem("rar_echo_shard",  "minecraft:echo_shard",             2, StockId.RST, VendingCategory.RARE_LUXURY, 140.0, 3),
+            new CatalogItem("rar_trial_key",   "minecraft:ominous_trial_key",      1, StockId.IGS, VendingCategory.RARE_LUXURY, 180.0, 2),
             new CatalogItem("rar_shulker",     "minecraft:shulker_shell",          2, StockId.EEX, VendingCategory.RARE_LUXURY, 260.0, 3),
             new CatalogItem("rar_heart_sea",   "minecraft:heart_of_the_sea",       1, StockId.BKC, VendingCategory.RARE_LUXURY, 320.0, 2),
+            new CatalogItem("rar_wither_sk",   "minecraft:wither_skeleton_skull",  1, StockId.IGS, VendingCategory.RARE_LUXURY, 420.0, 2),
             new CatalogItem("rar_totem",       "minecraft:totem_of_undying",       1, StockId.IGS, VendingCategory.RARE_LUXURY, 480.0, 2),
             new CatalogItem("rar_upgrade",     "minecraft:netherite_upgrade_smithing_template", 1, StockId.DSM, VendingCategory.RARE_LUXURY, 580.0, 2),
             new CatalogItem("rar_egapple",     "minecraft:enchanted_golden_apple", 1, StockId.VAG, VendingCategory.RARE_LUXURY, 650.0, 2),
             new CatalogItem("rar_trident",     "minecraft:trident",                1, StockId.IGS, VendingCategory.RARE_LUXURY, 720.0, 1),
-            new CatalogItem("rar_nether_star", "minecraft:nether_star",            1, StockId.RST, VendingCategory.RARE_LUXURY, 1200.0, 1),
-            new CatalogItem("rar_elytra",      "minecraft:elytra",                 1, StockId.EEX, VendingCategory.RARE_LUXURY, 1800.0, 1)
+            new CatalogItem("rar_nether_star", "minecraft:nether_star",            1, StockId.RST, VendingCategory.RARE_LUXURY, 1200.0, 1)
     );
 
-    // 16 survival outputs bought back daily by the System Market
+    // 28 survival outputs bought back daily by the System Market
     private static final List<CatalogItem> BUYBACK_CATALOG = List.of(
-            new CatalogItem("buy_iron",         "minecraft:iron_ingot",        8, StockId.DSM, VendingCategory.MINING_TECH, 18.0, 10),
-            new CatalogItem("buy_copper",       "minecraft:copper_ingot",     16, StockId.DSM, VendingCategory.MINING_TECH, 14.0, 12),
-            new CatalogItem("buy_gold",         "minecraft:gold_ingot",        6, StockId.DSM, VendingCategory.MINING_TECH, 22.0, 8),
-            new CatalogItem("buy_coal",         "minecraft:coal",             16, StockId.DSM, VendingCategory.MINING_TECH, 10.0, 14),
-            new CatalogItem("buy_wheat",        "minecraft:wheat",            24, StockId.VAG, VendingCategory.FARM_SUPPLY, 14.0, 12),
-            new CatalogItem("buy_beef",         "minecraft:cooked_beef",      12, StockId.VAG, VendingCategory.FARM_SUPPLY, 14.0, 10),
-            new CatalogItem("buy_leather",      "minecraft:leather",          12, StockId.VAG, VendingCategory.FARM_SUPPLY, 16.0, 10),
-            new CatalogItem("buy_stone_bricks", "minecraft:stone_bricks",     32, StockId.BKC, VendingCategory.BUILDING,    10.0, 12),
-            new CatalogItem("buy_deepslate",    "minecraft:deepslate_bricks", 32, StockId.BKC, VendingCategory.BUILDING,    12.0, 12),
-            new CatalogItem("buy_glass",        "minecraft:glass",            32, StockId.BKC, VendingCategory.BUILDING,    14.0, 10),
-            new CatalogItem("buy_oak_log",      "minecraft:oak_log",          32, StockId.BKC, VendingCategory.BUILDING,    12.0, 12),
-            new CatalogItem("buy_redstone",     "minecraft:redstone",         24, StockId.RST, VendingCategory.MINING_TECH, 16.0, 10),
-            new CatalogItem("buy_quartz",       "minecraft:quartz",           16, StockId.RST, VendingCategory.MINING_TECH, 16.0, 10),
-            new CatalogItem("buy_pearl",        "minecraft:ender_pearl",       4, StockId.EEX, VendingCategory.MINING_TECH, 24.0, 8),
-            new CatalogItem("buy_gunpowder",    "minecraft:gunpowder",        12, StockId.IGS, VendingCategory.FARM_SUPPLY, 20.0, 10),
-            new CatalogItem("buy_bone",         "minecraft:bone",             16, StockId.IGS, VendingCategory.FARM_SUPPLY, 14.0, 12)
+            new CatalogItem("buy_iron",         "minecraft:iron_ingot",        8, StockId.DSM, VendingCategory.MINING_TECH, 18.0, 12),
+            new CatalogItem("buy_copper",       "minecraft:copper_ingot",     16, StockId.DSM, VendingCategory.MINING_TECH, 14.0, 14),
+            new CatalogItem("buy_gold",         "minecraft:gold_ingot",        6, StockId.DSM, VendingCategory.MINING_TECH, 22.0, 10),
+            new CatalogItem("buy_coal",         "minecraft:coal",             16, StockId.DSM, VendingCategory.MINING_TECH, 10.0, 16),
+            new CatalogItem("buy_lapis",        "minecraft:lapis_lazuli",     16, StockId.DSM, VendingCategory.MINING_TECH, 16.0, 12),
+            new CatalogItem("buy_amethyst",     "minecraft:amethyst_shard",   16, StockId.DSM, VendingCategory.MINING_TECH, 18.0, 10),
+            new CatalogItem("buy_wheat",        "minecraft:wheat",            24, StockId.VAG, VendingCategory.FARM_SUPPLY, 14.0, 14),
+            new CatalogItem("buy_carrot",       "minecraft:carrot",           32, StockId.VAG, VendingCategory.FARM_SUPPLY, 12.0, 14),
+            new CatalogItem("buy_potato",       "minecraft:baked_potato",     24, StockId.VAG, VendingCategory.FARM_SUPPLY, 14.0, 12),
+            new CatalogItem("buy_beef",         "minecraft:cooked_beef",      12, StockId.VAG, VendingCategory.FARM_SUPPLY, 14.0, 12),
+            new CatalogItem("buy_leather",      "minecraft:leather",          12, StockId.VAG, VendingCategory.FARM_SUPPLY, 16.0, 12),
+            new CatalogItem("buy_wool",         "minecraft:white_wool",       24, StockId.VAG, VendingCategory.FARM_SUPPLY, 14.0, 12),
+            new CatalogItem("buy_sugar_cane",   "minecraft:sugar_cane",       32, StockId.VAG, VendingCategory.FARM_SUPPLY, 12.0, 14),
+            new CatalogItem("buy_stone_bricks", "minecraft:stone_bricks",     32, StockId.BKC, VendingCategory.BUILDING,    10.0, 14),
+            new CatalogItem("buy_deepslate",    "minecraft:deepslate_bricks", 32, StockId.BKC, VendingCategory.BUILDING,    12.0, 14),
+            new CatalogItem("buy_glass",        "minecraft:glass",            32, StockId.BKC, VendingCategory.BUILDING,    14.0, 12),
+            new CatalogItem("buy_oak_log",      "minecraft:oak_log",          32, StockId.BKC, VendingCategory.BUILDING,    12.0, 14),
+            new CatalogItem("buy_spruce_log",   "minecraft:spruce_log",       32, StockId.BKC, VendingCategory.BUILDING,    12.0, 14),
+            new CatalogItem("buy_bricks",       "minecraft:bricks",           24, StockId.BKC, VendingCategory.BUILDING,    16.0, 12),
+            new CatalogItem("buy_redstone",     "minecraft:redstone",         24, StockId.RST, VendingCategory.MINING_TECH, 16.0, 12),
+            new CatalogItem("buy_quartz",       "minecraft:quartz",           16, StockId.RST, VendingCategory.MINING_TECH, 16.0, 12),
+            new CatalogItem("buy_glowstone",    "minecraft:glowstone_dust",   24, StockId.RST, VendingCategory.MINING_TECH, 16.0, 12),
+            new CatalogItem("buy_slime",        "minecraft:slime_ball",        6, StockId.RST, VendingCategory.MINING_TECH, 24.0, 10),
+            new CatalogItem("buy_pearl",        "minecraft:ender_pearl",       4, StockId.EEX, VendingCategory.MINING_TECH, 24.0, 10),
+            new CatalogItem("buy_gunpowder",    "minecraft:gunpowder",        12, StockId.IGS, VendingCategory.FARM_SUPPLY, 20.0, 12),
+            new CatalogItem("buy_bone",         "minecraft:bone",             16, StockId.IGS, VendingCategory.FARM_SUPPLY, 14.0, 14),
+            new CatalogItem("buy_string",       "minecraft:string",           24, StockId.IGS, VendingCategory.FARM_SUPPLY, 14.0, 12),
+            new CatalogItem("buy_blaze_rod",    "minecraft:blaze_rod",         3, StockId.IGS, VendingCategory.MINING_TECH, 28.0, 8)
     );
 
     private long currentRotationDay = -1L;
@@ -333,30 +367,40 @@ public class VendingMarketService {
         };
     }
 
-    /**
-     * Modest shipping fee for handheld Online Shop orders: 5% of item price, clamped to [3, 25] CR.
-     */
     public static double computeShippingFee(double itemPriceCr) {
         double raw = itemPriceCr * SHIPPING_RATE;
         return round2(Math.max(MIN_SHIPPING_CR, Math.min(MAX_SHIPPING_CR, raw)));
     }
 
     /**
-     * Rotates daily system sell (16 slots: 4 per category!) & buyback (8 slots) offers each MC day.
+     * Rotates daily system sell (28 slots: 7 per category!) & buyback (14 slots) offers.
+     * Strictly monotonic: never rolls backwards if a manual refresh advanced currentRotationDay!
      */
     public boolean ensureDailyRotation(long currentDay) {
-        if (currentDay == currentRotationDay
+        if (currentDay <= currentRotationDay
                 && dailySellOffers.size() >= DAILY_SELL_SLOTS
                 && dailyBuybackOffers.size() >= DAILY_BUYBACK_SLOTS) {
             return false;
         }
-        this.currentRotationDay = currentDay;
+        return rotateToDay(Math.max(currentDay, currentRotationDay + 1L));
+    }
+
+    /**
+     * Forces an immediate fresh daily rotation (used by /stock admin vendrefresh).
+     */
+    public long forceRotate() {
+        long nextDay = Math.max(1L, currentRotationDay + 1L);
+        rotateToDay(nextDay);
+        return nextDay;
+    }
+
+    private boolean rotateToDay(long targetDay) {
+        this.currentRotationDay = targetDay;
         this.dailySellOffers.clear();
         this.dailyBuybackOffers.clear();
 
-        Random rng = new Random(0x5A17_BEEFL ^ (currentDay * 1_000_003L));
+        Random rng = new Random(0x5A17_BEEFL ^ (targetDay * 1_000_003L));
 
-        // Pick exactly 4 items from EACH of the 4 categories so every category is rich & fresh daily!
         int perCategory = DAILY_SELL_SLOTS / VendingCategory.values().length;
         for (VendingCategory cat : VendingCategory.values()) {
             List<CatalogItem> bucket = new ArrayList<>();
@@ -442,7 +486,7 @@ public class VendingMarketService {
     }
 
     // =========================================================================
-    // HANDHELD ONLINE EXPRESS SHOP (1-Day Delivery + Modest Fee + Full Refund!)
+    // HANDHELD ONLINE EXPRESS SHOP (Same-Day Parcel Bundling + 50% Extra Shipping Refund!)
     // =========================================================================
     public int countPlayerPendingOrders(UUID buyerId) {
         int c = 0;
@@ -482,13 +526,23 @@ public class VendingMarketService {
                     String.format("%.2f", total), String.format("%.2f", acc.getBalance()));
         }
 
+        long now = engine.getMarketTick();
+        long orderDay = now / DELIVERY_DELAY_TICKS;
+        long targetDeliverTick = now + DELIVERY_DELAY_TICKS;
+        // Align multiple orders placed on the SAME Minecraft day to arrive together in 1 consolidated parcel!
+        for (OnlineOrder existing : pendingOnlineOrders) {
+            if (existing.getBuyerId().equals(buyerId)
+                    && (existing.getOrderedTick() / DELIVERY_DELAY_TICKS) == orderDay) {
+                targetDeliverTick = Math.min(targetDeliverTick, existing.getDeliverAtTick());
+            }
+        }
+
         acc.addBalance(-total);
         offer.incrementUsed();
-        long now = engine.getMarketTick();
         OnlineOrder order = new OnlineOrder(
                 UUID.randomUUID(), buyerId, buyerName, offer.getOfferId(),
                 offer.getItemId(), offer.getBundleQty(), itemPrice, shipFee,
-                now, now + DELIVERY_DELAY_TICKS);
+                now, targetDeliverTick);
         pendingOnlineOrders.add(order);
         acc.addTradeRecord(new TradeRecord(now, "MAIL-", offer.getLinkedStock().getCode(),
                 offer.getBundleQty(), total / offer.getBundleQty(), total, 0.0));
@@ -497,9 +551,6 @@ public class VendingMarketService {
                 offer.getBundleQty(), String.format("%.2f", itemPrice), String.format("%.2f", shipFee));
     }
 
-    /**
-     * Cancels a pending Online Shop order BEFORE delivery and refunds 100% (item + shipping fee)!
-     */
     public FinanceService.ActionResult refundOnlineOrder(MarketEngine engine, UUID buyerId, String buyerName,
                                                          UUID orderId, EngineConfig cfg) {
         Iterator<OnlineOrder> it = pendingOnlineOrders.iterator();
@@ -525,9 +576,6 @@ public class VendingMarketService {
         return FinanceService.ActionResult.fail("msg.mc_stock_market.online.order_not_found");
     }
 
-    /**
-     * Removes and returns all mature online orders ready to be delivered to a specific online player.
-     */
     public List<OnlineOrder> pollDueOrdersForPlayer(UUID buyerId, long currentTick) {
         List<OnlineOrder> due = new ArrayList<>();
         Iterator<OnlineOrder> it = pendingOnlineOrders.iterator();
@@ -542,8 +590,41 @@ public class VendingMarketService {
     }
 
     /**
-     * Marks all pending orders of a player as immediately due (for admin / showcase map quick testing).
+     * Consolidates all due orders arriving together for a player into ONE single 1-slot Express Parcel
+     * and refunds 50% of the extra orders' shipping fees back to the player's CR balance!
      */
+    public ConsolidatedShipment pollAndConsolidateDueOrders(MarketEngine engine, UUID buyerId, String buyerName,
+                                                            long currentTick, EngineConfig cfg) {
+        List<OnlineOrder> due = pollDueOrdersForPlayer(buyerId, currentTick);
+        if (due.isEmpty()) return null;
+
+        double totalItemCr = 0.0;
+        double totalShipCr = 0.0;
+        double maxShipCr = 0.0;
+        for (OnlineOrder o : due) {
+            totalItemCr += o.getItemPriceCr();
+            totalShipCr += o.getShippingFeeCr();
+            if (o.getShippingFeeCr() > maxShipCr) {
+                maxShipCr = o.getShippingFeeCr();
+            }
+        }
+
+        double shippingRefund = 0.0;
+        if (due.size() >= 2) {
+            double extraShip = Math.max(0.0, totalShipCr - maxShipCr);
+            shippingRefund = round2(extraShip * BUNDLE_SHIPPING_REFUND_RATE);
+            if (shippingRefund > 0.01) {
+                PlayerAccount acc = engine.getOrCreateAccount(buyerId, buyerName, cfg);
+                acc.addBalance(shippingRefund);
+                acc.addTradeRecord(new TradeRecord(currentTick, "SHIP+", "RFND",
+                        due.size(), shippingRefund, shippingRefund, 0.0));
+            }
+        }
+
+        double netPaid = round2(totalItemCr + totalShipCr - shippingRefund);
+        return new ConsolidatedShipment(due, netPaid, shippingRefund);
+    }
+
     public int markPlayerOrdersDueNow(UUID buyerId, long currentTick) {
         int count = 0;
         for (OnlineOrder o : pendingOnlineOrders) {

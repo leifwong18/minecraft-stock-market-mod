@@ -14,14 +14,13 @@
         { "condition": "neoforge:loot_table_id", "loot_table_id": "minecraft:chests/pillager_outpost" },
         { "condition": "neoforge:loot_table_id", "loot_table_id": "minecraft:chests/stronghold_corridor" },
         { "condition": "neoforge:loot_table_id", "loot_table_id": "minecraft:chests/stronghold_crossing" },
-        { "condition": "neoforge:loot_table_id", "loot_table_id": "minecraft:chests/stronghold_library" },
-        { "condition": "neoforge:loot_table_id", "loot_table_id": "minecraft:chests/nether_bridge" }
+        { "condition": "neoforge:loot_table_id", "loot_table_id": "minecraft:chests/stronghold_library" }
       ]
     }
   ],
   "tier": 0,
-  "cert_chance": 0.24,
-  "bond_chance": 0.30,
-  "relic_chance": 0.11,
-  "blank_cert_chance": 0.38
+  "blank_cert_chance": 0.26,
+  "cert_chance": 0.14,
+  "bond_chance": 0.18,
+  "relic_chance": 0.05
 }

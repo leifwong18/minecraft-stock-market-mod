@@ -61,7 +61,7 @@ public class ModNetwork {
     public static final int SCREEN_BANK = SCREEN_FX;
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar(MCStockMarket.MOD_ID).versioned("5");
+        PayloadRegistrar registrar = event.registrar(MCStockMarket.MOD_ID).versioned("6");
         registrar.playToClient(MarketSyncPayload.TYPE, MarketSyncPayload.STREAM_CODEC, ModNetwork::handleSyncClient);
         registrar.playToClient(MarketToastPayload.TYPE, MarketToastPayload.STREAM_CODEC, ModNetwork::handleToastClient);
         registrar.playToClient(GuiFeedbackPayload.TYPE, GuiFeedbackPayload.STREAM_CODEC, ModNetwork::handleGuiFeedbackClient);
@@ -109,7 +109,7 @@ public class ModNetwork {
     private static void handleParcelUnboxClient(ParcelUnboxPayload payload, IPayloadContext ctx) {
         if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
             ctx.enqueueWork(() -> ClientHooks.openParcelUnbox(
-                    payload.handOrdinal(), payload.itemId(), payload.count(), payload.totalPaidCr()));
+                    payload.handOrdinal(), payload.items(), payload.totalPaidCr(), payload.shippingRefundCr()));
         }
     }
 
@@ -133,7 +133,6 @@ public class ModNetwork {
                     : net.minecraft.world.InteractionHand.MAIN_HAND;
             ItemStack parcel = player.getItemInHand(hand);
             if (!parcel.is(com.leif.mcstockmarket.registry.ModItems.EXPRESS_PARCEL.get())) {
-                // Fallback: locate any held parcel in the other hand
                 hand = (hand == net.minecraft.world.InteractionHand.MAIN_HAND)
                         ? net.minecraft.world.InteractionHand.OFF_HAND
                         : net.minecraft.world.InteractionHand.MAIN_HAND;
@@ -141,28 +140,41 @@ public class ModNetwork {
                 if (!parcel.is(com.leif.mcstockmarket.registry.ModItems.EXPRESS_PARCEL.get())) return;
             }
             var pd = parcel.get(com.leif.mcstockmarket.registry.ModDataComponents.PARCEL_DATA.get());
-            if (pd == null || pd.count() <= 0) return;
-            Item item = resolveItem(pd.itemId());
-            if (item == Items.AIR) return;
+            if (pd == null || pd.items().isEmpty()) return;
 
-            // Consume the 1-slot parcel first (which frees its slot!), then deliver exact item stack(s)
+            // Consume the 1-slot parcel first (freeing its slot), then unpack every consolidated item!
             parcel.shrink(1);
-            int remaining = pd.count();
-            int maxStack = Math.max(1, item.getDefaultMaxStackSize());
-            while (remaining > 0) {
-                int batch = Math.min(remaining, maxStack);
-                ItemStack reward = new ItemStack(item, batch);
-                if (!player.getInventory().add(reward)) {
-                    player.drop(reward, false);
+            int totalTypes = 0;
+            int totalCount = 0;
+            for (var entry : pd.items()) {
+                Item item = resolveItem(entry.itemId());
+                if (item == Items.AIR || entry.count() <= 0) continue;
+                totalTypes++;
+                totalCount += entry.count();
+                int remaining = entry.count();
+                int maxStack = Math.max(1, item.getDefaultMaxStackSize());
+                while (remaining > 0) {
+                    int batch = Math.min(remaining, maxStack);
+                    ItemStack reward = new ItemStack(item, batch);
+                    if (!player.getInventory().add(reward)) {
+                        player.drop(reward, false);
+                    }
+                    remaining -= batch;
                 }
-                remaining -= batch;
             }
             player.inventoryMenu.broadcastChanges();
             player.containerMenu.broadcastChanges();
             player.level().playSound(null, player.blockPosition(),
                     SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7f, 1.3f);
-            player.sendSystemMessage(Component.translatable("msg.mc_stock_market.parcel.claimed",
-                    item.getDescription(), pd.count()));
+            if (totalTypes == 1) {
+                var first = pd.items().get(0);
+                Item firstItem = resolveItem(first.itemId());
+                player.sendSystemMessage(Component.translatable("msg.mc_stock_market.parcel.claimed",
+                        firstItem.getDescription(), first.count()));
+            } else {
+                player.sendSystemMessage(Component.translatable("msg.mc_stock_market.parcel.claimed_multi",
+                        totalTypes, totalCount));
+            }
         });
     }
 

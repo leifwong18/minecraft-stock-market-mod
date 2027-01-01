@@ -603,7 +603,7 @@
   "gui.mc_stock_market.online.btn_order": "下单",
   "gui.mc_stock_market.online.btn_refund": "全额退款",
   "gui.mc_stock_market.online.ship_tag": "(运费+%s)",
-  "gui.mc_stock_market.online.store_hint": "1个游戏日送达(单格包裹) · 运费5%%(3~25 CR) · 到货前可随时全额退款",
+  "gui.mc_stock_market.online.store_hint": "同日下单合并1件包裹并返还50%%额外运费 · 1个游戏日送达 · 到货前随时全额退款",
   "gui.mc_stock_market.online.orders_hdr": "运输中的快递包裹（到货前点击右侧按钮可 100%% 原路退款）：",
   "gui.mc_stock_market.online.orders_empty": "暂无待收货订单，快去分类商城挑选商品吧！",
   "gui.mc_stock_market.online.order_eta": "预计送达: %s | 实付: %s CR（含运费）",
@@ -625,5 +625,11 @@
   "msg.mc_stock_market.seizure_change_part": "(溢价找零 +%s CR 已退回账户)",
   "toast.mc_stock_market.seizure_body": "剩余欠款: %s CR",
   "cmd.mc_stock_market.admin.deliver": "§a[管理]§r 已为 §e%s§r 立即派送 %s 件网购快递包裹！",
-  "cmd.mc_stock_market.admin.deliver_sample": "§a[管理]§r §e%s§r 暂无待收订单，已派送 1 件体验示范快递包裹供开箱测试！"
+  "cmd.mc_stock_market.admin.deliver_sample": "§a[管理]§r §e%s§r 暂无待收订单，已派送 1 件体验示范快递包裹供开箱测试！",
+  "tooltip.mc_stock_market.parcel.more": "...另有 %s 种商品",
+  "tooltip.mc_stock_market.parcel.ship_refund": "合单运费返还: +%s CR",
+  "gui.mc_stock_market.parcel.bundle_hdr": "同日合单包裹（内含 %s 种商品）",
+  "gui.mc_stock_market.parcel.ship_refund_banner": "同日合单派送：已自动返还 +%s CR 运费！",
+  "msg.mc_stock_market.parcel.claimed_multi": "§a[开箱成功]§r 已将包裹内 §e%s 种商品（共 %s 件）§r全部存入背包！",
+  "msg.mc_stock_market.online.delivered_bundle": "§a[合单快递送达]§r 您同日网购的 %s 笔订单已合并为 1 件包裹送达，并返还运费 §6+%s CR§r！"
 }

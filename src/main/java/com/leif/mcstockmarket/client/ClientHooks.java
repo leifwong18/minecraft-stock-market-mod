@@ -82,7 +82,9 @@ public final class ClientHooks {
         Minecraft.getInstance().setScreen(new LedBoardConfigScreen(pos, displayMode, target, alertMode, threshold, currentPrice));
     }
 
-    public static void openParcelUnbox(int handOrdinal, String itemId, int count, double totalPaidCr) {
-        Minecraft.getInstance().setScreen(new ParcelUnboxScreen(handOrdinal, itemId, count, totalPaidCr));
+    public static void openParcelUnbox(int handOrdinal,
+                                       java.util.List<com.leif.mcstockmarket.registry.ModDataComponents.ParcelItemEntry> items,
+                                       double totalPaidCr, double shippingRefundCr) {
+        Minecraft.getInstance().setScreen(new ParcelUnboxScreen(handOrdinal, items, totalPaidCr, shippingRefundCr));
     }
 }

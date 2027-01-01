@@ -11,6 +11,8 @@ import net.minecraft.network.codec.StreamCodec;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+import java.util.List;
+
 public class ModDataComponents {
     public record StockCertificateData(String stockCode, int shares) {
         public static final Codec<StockCertificateData> CODEC = RecordCodecBuilder.create(inst -> inst.group(
@@ -25,17 +27,30 @@ public class ModDataComponents {
         );
     }
 
-    public record ParcelData(String itemId, int count, double totalPaidCr) {
+    public record ParcelItemEntry(String itemId, int count) {
+        public static final Codec<ParcelItemEntry> CODEC = RecordCodecBuilder.create(inst -> inst.group(
+                Codec.STRING.fieldOf("item_id").forGetter(ParcelItemEntry::itemId),
+                Codec.INT.fieldOf("count").forGetter(ParcelItemEntry::count)
+        ).apply(inst, ParcelItemEntry::new));
+
+        public static final StreamCodec<FriendlyByteBuf, ParcelItemEntry> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, ParcelItemEntry::itemId,
+                ByteBufCodecs.VAR_INT, ParcelItemEntry::count,
+                ParcelItemEntry::new
+        );
+    }
+
+    public record ParcelData(List<ParcelItemEntry> items, double totalPaidCr, double shippingRefundCr) {
         public static final Codec<ParcelData> CODEC = RecordCodecBuilder.create(inst -> inst.group(
-                Codec.STRING.fieldOf("item_id").forGetter(ParcelData::itemId),
-                Codec.INT.fieldOf("count").forGetter(ParcelData::count),
-                Codec.DOUBLE.fieldOf("total_paid_cr").forGetter(ParcelData::totalPaidCr)
+                ParcelItemEntry.CODEC.listOf().fieldOf("items").forGetter(ParcelData::items),
+                Codec.DOUBLE.fieldOf("total_paid_cr").forGetter(ParcelData::totalPaidCr),
+                Codec.DOUBLE.optionalFieldOf("shipping_refund_cr", 0.0).forGetter(ParcelData::shippingRefundCr)
         ).apply(inst, ParcelData::new));
 
         public static final StreamCodec<FriendlyByteBuf, ParcelData> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.STRING_UTF8, ParcelData::itemId,
-                ByteBufCodecs.VAR_INT, ParcelData::count,
+                ParcelItemEntry.STREAM_CODEC.apply(ByteBufCodecs.list()), ParcelData::items,
                 ByteBufCodecs.DOUBLE, ParcelData::totalPaidCr,
+                ByteBufCodecs.DOUBLE, ParcelData::shippingRefundCr,
                 ParcelData::new
         );
     }

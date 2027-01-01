@@ -603,7 +603,7 @@
   "gui.mc_stock_market.online.btn_order": "Order",
   "gui.mc_stock_market.online.btn_refund": "Refund 100%%",
   "gui.mc_stock_market.online.ship_tag": "(+%s ship)",
-  "gui.mc_stock_market.online.store_hint": "1 MC-day delivery (1-slot parcel) · 5%% shipping (3-25 CR) · Full refund anytime before arrival",
+  "gui.mc_stock_market.online.store_hint": "Same-day orders bundle into 1 parcel + 50%% extra shipping refund · Full refund anytime before arrival",
   "gui.mc_stock_market.online.orders_hdr": "Orders In Transit (click Refund on the right anytime before arrival):",
   "gui.mc_stock_market.online.orders_empty": "No orders in transit. Browse the Categorized Store to order!",
   "gui.mc_stock_market.online.order_eta": "ETA: %s | Paid: %s CR (incl. shipping)",
@@ -625,5 +625,11 @@
   "msg.mc_stock_market.seizure_change_part": "(Change +%s CR refunded to balance)",
   "toast.mc_stock_market.seizure_body": "Debt left: %s CR",
   "cmd.mc_stock_market.admin.deliver": "§a[Admin]§r Immediately delivered %s pending parcel(s) to §e%s§r!",
-  "cmd.mc_stock_market.admin.deliver_sample": "§a[Admin]§r §e%s§r had no pending orders — delivered 1 demo Express Parcel!"
+  "cmd.mc_stock_market.admin.deliver_sample": "§a[Admin]§r §e%s§r had no pending orders — delivered 1 demo Express Parcel!",
+  "tooltip.mc_stock_market.parcel.more": "...and %s more item type(s)",
+  "tooltip.mc_stock_market.parcel.ship_refund": "Combined Shipping Refund: +%s CR",
+  "gui.mc_stock_market.parcel.bundle_hdr": "Consolidated Parcel (%s item types)",
+  "gui.mc_stock_market.parcel.ship_refund_banner": "Same-Day Bundle Bonus: +%s CR shipping refunded!",
+  "msg.mc_stock_market.parcel.claimed_multi": "§a[Unboxed]§r Claimed §e%s item types (%s total items)§r into your inventory!",
+  "msg.mc_stock_market.online.delivered_bundle": "§a[Express Bundle Delivered]§r %s same-day orders packed into 1 parcel! Refunded §6+%s CR§r combined shipping."
 }

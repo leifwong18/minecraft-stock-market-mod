@@ -48,33 +48,46 @@ public class MarketTickHandler {
 
     public static int deliverDueOnlineParcels(MinecraftServer server, StockMarketSavedData data) {
         if (server == null || data == null) return 0;
-        long now = data.getEngine().getMarketTick();
-        int deliveredCount = 0;
+        MarketEngine engine = data.getEngine();
+        EngineConfig cfg = EngineConfig.fromModConfig();
+        long now = engine.getMarketTick();
+        int deliveredParcels = 0;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            var dueList = data.getVendingMarket().pollDueOrdersForPlayer(player.getUUID(), now);
-            if (dueList.isEmpty()) continue;
-            for (var order : dueList) {
-                net.minecraft.world.item.ItemStack parcel =
-                        com.leif.mcstockmarket.item.ExpressParcelItem.createParcel(
-                                order.getItemId(), order.getCount(), order.getTotalPaidCr());
-                if (!player.getInventory().add(parcel)) {
-                    player.drop(parcel, false);
-                }
-                deliveredCount++;
+            var shipment = data.getVendingMarket().pollAndConsolidateDueOrders(
+                    engine, player.getUUID(), player.getName().getString(), now, cfg);
+            if (shipment == null || shipment.orders().isEmpty()) continue;
+
+            List<com.leif.mcstockmarket.registry.ModDataComponents.ParcelItemEntry> entries = new java.util.ArrayList<>();
+            for (var order : shipment.orders()) {
+                entries.add(new com.leif.mcstockmarket.registry.ModDataComponents.ParcelItemEntry(
+                        order.getItemId(), order.getCount()));
             }
+            net.minecraft.world.item.ItemStack parcel =
+                    com.leif.mcstockmarket.item.ExpressParcelItem.createConsolidatedParcel(
+                            entries, shipment.netPaidCr(), shipment.shippingRefundCr());
+            if (!player.getInventory().add(parcel)) {
+                player.drop(parcel, false);
+            }
+            deliveredParcels++;
             player.inventoryMenu.broadcastChanges();
             player.containerMenu.broadcastChanges();
             player.level().playSound(null, player.blockPosition(),
                     SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 0.9f, 1.2f);
-            player.sendSystemMessage(Component.translatable("msg.mc_stock_market.online.delivered", dueList.size()));
+            if (shipment.shippingRefundCr() > 0.01) {
+                player.sendSystemMessage(Component.translatable("msg.mc_stock_market.online.delivered_bundle",
+                        shipment.orders().size(), String.format("%.2f", shipment.shippingRefundCr())));
+            } else {
+                player.sendSystemMessage(Component.translatable("msg.mc_stock_market.online.delivered",
+                        shipment.orders().size()));
+            }
             ModNetwork.sendToast(player, "toast.mc_stock_market.parcel_arrived_title",
-                    Component.translatable("toast.mc_stock_market.parcel_arrived_body", dueList.size()).getString(), false);
+                    Component.translatable("toast.mc_stock_market.parcel_arrived_body", shipment.orders().size()).getString(), false);
             ModNetwork.syncToPlayer(player, false, 0);
         }
-        if (deliveredCount > 0) {
+        if (deliveredParcels > 0) {
             data.setDirty();
         }
-        return deliveredCount;
+        return deliveredParcels;
     }
 
     public static void onServerTick(ServerTickEvent.Post event) {

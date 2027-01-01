@@ -14,17 +14,18 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Verifies v1.8.0 features:
- * - Expanded 4-category CR Vending catalog (16 daily sells = 4 per category, 8 buybacks)
+ * Verifies v1.8.0 & v1.8.1 features:
+ * - Expanded 4-category CR Vending catalog (28 daily sells = 7 per category, 14 buybacks)
+ * - Monotonic forceRotate() not rolled back by ensureDailyRotation(0)
  * - Handheld Online Shop shipping fee formula (5%, clamped 3..25 CR)
- * - Online ordering, 100% refund before arrival (restoring stock & balance), and 24,000-tick delivery maturity
+ * - Online ordering, 100% refund before arrival, and same-day parcel bundling with 50% extra shipping refund
  */
 public class V180FeaturesTest {
 
     @Test
-    void expandedDailyRotationCoversAllFourCategoriesEvenly() {
+    void expandedDailyRotationCoversAllFourCategoriesEvenlyAndForceRotateSticks() {
         VendingMarketService vm = new VendingMarketService();
-        vm.ensureDailyRotation(1L);
+        vm.ensureDailyRotation(0L);
 
         assertEquals(VendingMarketService.DAILY_SELL_SLOTS, vm.getDailySellOffers().size());
         assertEquals(VendingMarketService.DAILY_BUYBACK_SLOTS, vm.getDailyBuybackOffers().size());
@@ -34,12 +35,20 @@ public class V180FeaturesTest {
             counts.merge(o.getCategory(), 1, Integer::sum);
         }
         for (var cat : VendingMarketService.VendingCategory.values()) {
-            assertEquals(4, counts.getOrDefault(cat, 0), "Each category should have 4 daily offers: " + cat);
+            assertEquals(7, counts.getOrDefault(cat, 0), "Each category should have 7 daily offers: " + cat);
         }
+
+        // Regression test for v1.8.1: forceRotate advances day to 1, and calling ensureDailyRotation(0)
+        // during ModNetwork snapshot sync must NOT roll it back to day 0!
+        long beforeDay = vm.getCurrentRotationDay();
+        vm.forceRotate();
+        assertEquals(beforeDay + 1L, vm.getCurrentRotationDay());
+        assertFalse(vm.ensureDailyRotation(0L), "ensureDailyRotation(0) must not roll back a forceRotated day");
+        assertEquals(beforeDay + 1L, vm.getCurrentRotationDay());
     }
 
     @Test
-    void onlineShopShippingOrderRefundAndOneDayDeliveryWork() {
+    void onlineShopShippingOrderRefundAndSameDayBundleWork() {
         MarketEngine eng = new MarketEngine(new Random(77L));
         EngineConfig cfg = EngineConfig.defaults();
         VendingMarketService vm = new VendingMarketService();
@@ -52,36 +61,55 @@ public class V180FeaturesTest {
 
         UUID pid = UUID.randomUUID();
         PlayerAccount acc = eng.getOrCreateAccount(pid, "OnlineBuyer", cfg);
-        acc.setBalance(5000.0);
+        acc.setBalance(10000.0);
 
-        var offer = vm.getDailySellOffers().get(0);
-        int stockBefore = offer.getRemainingStock();
-        double itemPrice = offer.computeLivePrice(eng);
-        double shipFee = VendingMarketService.computeShippingFee(itemPrice);
+        var offerA = vm.getDailySellOffers().get(0);
+        var offerB = vm.getDailySellOffers().get(1);
+        int stockBefore = offerA.getRemainingStock();
+        double itemPriceA = offerA.computeLivePrice(eng);
+        double shipFeeA = VendingMarketService.computeShippingFee(itemPriceA);
 
         // Place order #1 -> deducts item + shipping, decrements stock
-        var r1 = vm.placeOnlineOrder(eng, pid, "OnlineBuyer", offer.getOfferId(), cfg);
+        var r1 = vm.placeOnlineOrder(eng, pid, "OnlineBuyer", offerA.getOfferId(), cfg);
         assertTrue(r1.success());
-        assertEquals(stockBefore - 1, offer.getRemainingStock());
-        assertEquals(5000.0 - itemPrice - shipFee, acc.getBalance(), 0.02);
+        assertEquals(stockBefore - 1, offerA.getRemainingStock());
+        assertEquals(10000.0 - itemPriceA - shipFeeA, acc.getBalance(), 0.02);
         assertEquals(1, vm.getPlayerPendingOrders(pid).size());
 
         // Refund order #1 before delivery -> 100% refunded & stock restored!
         UUID oid1 = vm.getPlayerPendingOrders(pid).get(0).getOrderId();
         var refRes = vm.refundOnlineOrder(eng, pid, "OnlineBuyer", oid1, cfg);
         assertTrue(refRes.success());
-        assertEquals(5000.0, acc.getBalance(), 0.02);
-        assertEquals(stockBefore, offer.getRemainingStock());
+        assertEquals(10000.0, acc.getBalance(), 0.02);
+        assertEquals(stockBefore, offerA.getRemainingStock());
         assertTrue(vm.getPlayerPendingOrders(pid).isEmpty());
 
-        // Place order #2 -> NOT due before 24,000 ticks, DUE at +24,000 ticks!
-        assertTrue(vm.placeOnlineOrder(eng, pid, "OnlineBuyer", offer.getOfferId(), cfg).success());
-        long orderedTick = eng.getMarketTick();
-        assertTrue(vm.pollDueOrdersForPlayer(pid, orderedTick + 23_999L).isEmpty());
-        var due = vm.pollDueOrdersForPlayer(pid, orderedTick + VendingMarketService.DELIVERY_DELAY_TICKS);
-        assertEquals(1, due.size());
-        assertEquals(offer.getItemId(), due.get(0).getItemId());
-        assertEquals(offer.getBundleQty(), due.get(0).getCount());
+        // Place 2 orders on the SAME Minecraft day -> aligned delivery time, consolidated into 1 shipment
+        // with 50% of the smaller shipping fee refunded!
+        double balBeforeBundle = acc.getBalance();
+        assertTrue(vm.placeOnlineOrder(eng, pid, "OnlineBuyer", offerA.getOfferId(), cfg).success());
+        long firstDeliverTick = vm.getPlayerPendingOrders(pid).get(0).getDeliverAtTick();
+        // Advance 200 ticks within the same day
+        eng.advanceTick(200L);
+        assertTrue(vm.placeOnlineOrder(eng, pid, "OnlineBuyer", offerB.getOfferId(), cfg).success());
+
+        var pending = vm.getPlayerPendingOrders(pid);
+        assertEquals(2, pending.size());
+        assertEquals(firstDeliverTick, pending.get(1).getDeliverAtTick(),
+                "Same-day orders must align to the same consolidated delivery tick");
+
+        double ship0 = pending.get(0).getShippingFeeCr();
+        double ship1 = pending.get(1).getShippingFeeCr();
+        double expectedRefund = Math.round(((ship0 + ship1) - Math.max(ship0, ship1)) * 0.50 * 100.0) / 100.0;
+        double balAfterOrdering = acc.getBalance();
+
+        assertNull(vm.pollAndConsolidateDueOrders(eng, pid, "OnlineBuyer", firstDeliverTick - 1L, cfg));
+        var shipment = vm.pollAndConsolidateDueOrders(eng, pid, "OnlineBuyer", firstDeliverTick, cfg);
+        assertNotNull(shipment, "Same-day orders should consolidate into ONE single parcel shipment");
+        assertEquals(2, shipment.orders().size());
+        assertEquals(expectedRefund, shipment.shippingRefundCr(), 0.02);
+        assertEquals(balAfterOrdering + expectedRefund, acc.getBalance(), 0.02);
+        assertTrue(balBeforeBundle > acc.getBalance());
         assertTrue(vm.getPlayerPendingOrders(pid).isEmpty());
     }
 }

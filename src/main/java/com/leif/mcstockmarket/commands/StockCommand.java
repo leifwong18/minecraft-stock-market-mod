@@ -635,8 +635,7 @@ public class StockCommand {
     private static int execAdminVendRefresh(CommandContext<CommandSourceStack> ctx) {
         MinecraftServer server = ctx.getSource().getServer();
         StockMarketSavedData data = StockMarketSavedData.get(server);
-        long nextDay = data.getVendingMarket().getCurrentRotationDay() + 1L;
-        data.getVendingMarket().ensureDailyRotation(nextDay);
+        long nextDay = data.getVendingMarket().forceRotate();
         com.leif.mcstockmarket.network.ModNetwork.syncAllOnlinePlayers(server);
         data.setDirty();
         ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.vendrefresh", nextDay), true);
@@ -653,8 +652,14 @@ public class StockCommand {
             ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.deliver",
                     target.getName().getString(), delivered), true);
         } else {
-            // Deliver a demo sample Express Parcel so players can immediately test the 60 FPS unboxing screen!
-            ItemStack sample = com.leif.mcstockmarket.item.ExpressParcelItem.createParcel("minecraft:golden_apple", 4, 160.0);
+            // Deliver a demo multi-item consolidated Express Parcel so players can immediately test the 60 FPS unboxing screen!
+            ItemStack sample = com.leif.mcstockmarket.item.ExpressParcelItem.createConsolidatedParcel(
+                    List.of(
+                            new com.leif.mcstockmarket.registry.ModDataComponents.ParcelItemEntry("minecraft:golden_apple", 2),
+                            new com.leif.mcstockmarket.registry.ModDataComponents.ParcelItemEntry("minecraft:ender_pearl", 8),
+                            new com.leif.mcstockmarket.registry.ModDataComponents.ParcelItemEntry("minecraft:experience_bottle", 12)
+                    ),
+                    158.0, 5.5);
             if (!target.getInventory().add(sample)) {
                 target.drop(sample, false);
             }

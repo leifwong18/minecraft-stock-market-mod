@@ -603,7 +603,7 @@
   "gui.mc_stock_market.online.btn_order": "下單",
   "gui.mc_stock_market.online.btn_refund": "全額退款",
   "gui.mc_stock_market.online.ship_tag": "(運費+%s)",
-  "gui.mc_stock_market.online.store_hint": "1個遊戲日送達(單格包裹) · 運費5%%(3~25 CR) · 到貨前可隨時全額退款",
+  "gui.mc_stock_market.online.store_hint": "同日下單合併1件包裹並退還50%%額外運費 · 1個遊戲日送達 · 到貨前隨時全額退款",
   "gui.mc_stock_market.online.orders_hdr": "運送中的快遞包裹（到貨前點擊右側按鈕可 100%% 原路退款）：",
   "gui.mc_stock_market.online.orders_empty": "目前無待收貨訂單，快去分類商城挑選商品吧！",
   "gui.mc_stock_market.online.order_eta": "預計送達: %s | 實付: %s CR（含運費）",
@@ -625,5 +625,11 @@
   "msg.mc_stock_market.seizure_change_part": "(溢價找零 +%s CR 已退回帳戶)",
   "toast.mc_stock_market.seizure_body": "剩餘欠款: %s CR",
   "cmd.mc_stock_market.admin.deliver": "§a[管理]§r 已為 §e%s§r 立即派送 %s 件網購快遞包裹！",
-  "cmd.mc_stock_market.admin.deliver_sample": "§a[管理]§r §e%s§r 目前無待收訂單，已派送 1 件體驗示範快遞包裹供開箱測試！"
+  "cmd.mc_stock_market.admin.deliver_sample": "§a[管理]§r §e%s§r 目前無待收訂單，已派送 1 件體驗示範快遞包裹供開箱測試！",
+  "tooltip.mc_stock_market.parcel.more": "...另有 %s 種商品",
+  "tooltip.mc_stock_market.parcel.ship_refund": "併單運費退還: +%s CR",
+  "gui.mc_stock_market.parcel.bundle_hdr": "同日併單包裹（內含 %s 種商品）",
+  "gui.mc_stock_market.parcel.ship_refund_banner": "同日併單派送：已自動退還 +%s CR 運費！",
+  "msg.mc_stock_market.parcel.claimed_multi": "§a[開箱成功]§r 已將包裹內 §e%s 種商品（共 %s 件）§r全部存入背包！",
+  "msg.mc_stock_market.online.delivered_bundle": "§a[併單快遞送達]§r 您同日網購的 %s 筆訂單已合併為 1 件包裹送達，並退還運費 §6+%s CR§r！"
 }
