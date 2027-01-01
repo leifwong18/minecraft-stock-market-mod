@@ -279,6 +279,22 @@ public class StockMarketSavedData extends SavedData {
             freeList.add(ft);
         }
         vmTag.put("free_listings", freeList);
+        ListTag onlineList = new ListTag();
+        for (VendingMarketService.OnlineOrder oo : vendingMarket.getPendingOnlineOrders()) {
+            CompoundTag ot = new CompoundTag();
+            ot.putUUID("id", oo.getOrderId());
+            ot.putUUID("buyer_id", oo.getBuyerId());
+            ot.putString("buyer_name", oo.getBuyerName());
+            ot.putString("offer_id", oo.getOfferId());
+            ot.putString("item_id", oo.getItemId());
+            ot.putInt("count", oo.getCount());
+            ot.putDouble("item_price", oo.getItemPriceCr());
+            ot.putDouble("ship_fee", oo.getShippingFeeCr());
+            ot.putLong("ordered", oo.getOrderedTick());
+            ot.putLong("deliver_at", oo.getDeliverAtTick());
+            onlineList.add(ot);
+        }
+        vmTag.put("online_orders", onlineList);
         tag.put("vending_market", vmTag);
 
         return tag;
@@ -509,6 +525,24 @@ public class StockMarketSavedData extends SavedData {
                             ft.getString("nbt")
                     ));
                 }
+                data.vendingMarket.getPendingOnlineOrders().clear();
+                ListTag onlineList = vm.getList("online_orders", Tag.TAG_COMPOUND);
+                for (int i = 0; i < onlineList.size(); i++) {
+                    CompoundTag ot = onlineList.getCompound(i);
+                    if (!ot.hasUUID("id") || !ot.hasUUID("buyer_id")) continue;
+                    data.vendingMarket.getPendingOnlineOrders().add(new VendingMarketService.OnlineOrder(
+                            ot.getUUID("id"),
+                            ot.getUUID("buyer_id"),
+                            ot.getString("buyer_name"),
+                            ot.getString("offer_id"),
+                            ot.getString("item_id"),
+                            ot.getInt("count"),
+                            ot.getDouble("item_price"),
+                            ot.getDouble("ship_fee"),
+                            ot.getLong("ordered"),
+                            ot.getLong("deliver_at")
+                    ));
+                }
             }
             data.vendingMarket.ensureDailyRotation(engine.getMarketTick() / MarketEngine.TICKS_PER_DAY);
         } catch (Exception e) {
@@ -525,6 +559,7 @@ public class StockMarketSavedData extends SavedData {
             ot.putString("item", o.getItemId());
             ot.putInt("qty", o.getBundleQty());
             ot.putString("stock", o.getLinkedStock().getCode());
+            ot.putString("cat", o.getCategory().getCode());
             ot.putDouble("base", o.getBaseCr());
             ot.putInt("max", o.getMaxStock());
             ot.putInt("used", o.getUsedStock());
@@ -538,11 +573,16 @@ public class StockMarketSavedData extends SavedData {
         for (int i = 0; i < list.size(); i++) {
             CompoundTag ot = list.getCompound(i);
             StockId sid = StockId.fromCode(ot.getString("stock")).orElse(StockId.DSM);
+            String offerId = ot.getString("id");
+            VendingMarketService.VendingCategory cat = ot.contains("cat")
+                    ? VendingMarketService.VendingCategory.fromCode(ot.getString("cat"))
+                    : VendingMarketService.inferCategory(offerId, sid);
             target.add(new VendingMarketService.DailyOffer(
-                    ot.getString("id"),
+                    offerId,
                     ot.getString("item"),
                     ot.getInt("qty"),
                     sid,
+                    cat,
                     ot.getDouble("base"),
                     ot.getInt("max"),
                     buyback,

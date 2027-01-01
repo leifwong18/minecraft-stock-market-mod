@@ -25,6 +25,21 @@ public class ModDataComponents {
         );
     }
 
+    public record ParcelData(String itemId, int count, double totalPaidCr) {
+        public static final Codec<ParcelData> CODEC = RecordCodecBuilder.create(inst -> inst.group(
+                Codec.STRING.fieldOf("item_id").forGetter(ParcelData::itemId),
+                Codec.INT.fieldOf("count").forGetter(ParcelData::count),
+                Codec.DOUBLE.fieldOf("total_paid_cr").forGetter(ParcelData::totalPaidCr)
+        ).apply(inst, ParcelData::new));
+
+        public static final StreamCodec<FriendlyByteBuf, ParcelData> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, ParcelData::itemId,
+                ByteBufCodecs.VAR_INT, ParcelData::count,
+                ByteBufCodecs.DOUBLE, ParcelData::totalPaidCr,
+                ParcelData::new
+        );
+    }
+
     public static final DeferredRegister.DataComponents DATA_COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, MCStockMarket.MOD_ID);
 
@@ -37,4 +52,9 @@ public class ModDataComponents {
             DATA_COMPONENTS.registerComponentType("ancient_tier", builder -> builder
                     .persistent(Codec.INT)
                     .networkSynchronized(ByteBufCodecs.VAR_INT));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ParcelData>> PARCEL_DATA =
+            DATA_COMPONENTS.registerComponentType("parcel_data", builder -> builder
+                    .persistent(ParcelData.CODEC)
+                    .networkSynchronized(ParcelData.STREAM_CODEC));
 }

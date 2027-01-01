@@ -260,6 +260,7 @@ public final class ClientMarketData {
             String itemId,
             int bundleQty,
             String linkedStock,
+            String category,
             double basePrice,
             double livePrice,
             int remaining,
@@ -267,6 +268,20 @@ public final class ClientMarketData {
             int playerHave,
             net.minecraft.world.item.ItemStack displayStack
     ) {}
+
+    public record OnlineOrderEntry(
+            String orderId,
+            String itemId,
+            int count,
+            double itemPriceCr,
+            double shippingFeeCr,
+            long remainingTicks,
+            net.minecraft.world.item.ItemStack displayStack
+    ) {
+        public double totalPaidCr() {
+            return Math.round((itemPriceCr + shippingFeeCr) * 100.0) / 100.0;
+        }
+    }
 
     public record FreeListingEntry(
             String listingId,
@@ -287,6 +302,26 @@ public final class ClientMarketData {
         return parseVendingOffers(latestSnapshot.getList("vending_buys", Tag.TAG_COMPOUND));
     }
 
+    public static List<OnlineOrderEntry> onlineOrders() {
+        List<OnlineOrderEntry> res = new ArrayList<>();
+        ListTag list = latestSnapshot.getList("online_orders", Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag t = list.getCompound(i);
+            String itemId = t.getString("item");
+            int cnt = Math.max(1, t.getInt("count"));
+            res.add(new OnlineOrderEntry(
+                    t.getString("id"),
+                    itemId,
+                    cnt,
+                    t.getDouble("price"),
+                    t.getDouble("ship"),
+                    Math.max(0L, t.getLong("rem_ticks")),
+                    resolveSimpleStack(itemId, cnt)
+            ));
+        }
+        return res;
+    }
+
     private static List<VendingOfferEntry> parseVendingOffers(ListTag list) {
         List<VendingOfferEntry> res = new ArrayList<>();
         for (int i = 0; i < list.size(); i++) {
@@ -299,6 +334,7 @@ public final class ClientMarketData {
                     itemId,
                     qty,
                     t.getString("stock"),
+                    t.contains("cat") ? t.getString("cat") : "mining_tech",
                     t.getDouble("base"),
                     t.getDouble("live"),
                     t.getInt("rem"),

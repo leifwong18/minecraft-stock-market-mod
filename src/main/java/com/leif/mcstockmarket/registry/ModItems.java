@@ -55,4 +55,11 @@ public class ModItems {
 
     public static final DeferredItem<IgsSecurityContractItem> IGS_SECURITY_CONTRACT = ITEMS.register("igs_security_contract",
             () -> new IgsSecurityContractItem(new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON)));
+
+    // v1.8.0 Handheld Online CR Vending Terminal & 1-Slot Express Parcel
+    public static final DeferredItem<com.leif.mcstockmarket.item.OnlineShopItem> ONLINE_SHOP_TERMINAL = ITEMS.register("online_shop_terminal",
+            () -> new com.leif.mcstockmarket.item.OnlineShopItem(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+
+    public static final DeferredItem<com.leif.mcstockmarket.item.ExpressParcelItem> EXPRESS_PARCEL = ITEMS.register("express_parcel",
+            () -> new com.leif.mcstockmarket.item.ExpressParcelItem(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
 }

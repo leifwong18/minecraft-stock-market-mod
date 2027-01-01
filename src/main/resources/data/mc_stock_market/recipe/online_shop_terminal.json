@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IGI",
+    "REP",
+    "IRI"
+  ],
+  "key": {
+    "I": { "item": "minecraft:iron_ingot" },
+    "G": { "item": "minecraft:glass_pane" },
+    "R": { "item": "minecraft:redstone" },
+    "E": { "item": "minecraft:emerald" },
+    "P": { "item": "minecraft:ender_pearl" }
+  },
+  "result": {
+    "id": "mc_stock_market:online_shop_terminal",
+    "count": 1
+  }
+}

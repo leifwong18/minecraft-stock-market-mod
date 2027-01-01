@@ -34,10 +34,10 @@ public class BrokerScreen extends Screen {
             new ShopEntry("LED_BOARD", new ItemStack(ModItems.STOCK_LED_BOARD.get()), "block.mc_stock_market.stock_led_board", 120.0),
             new ShopEntry("TERMINAL", new ItemStack(ModItems.STOCK_TERMINAL.get()), "block.mc_stock_market.stock_terminal", 220.0),
             new ShopEntry("VENDING", new ItemStack(ModItems.CR_VENDING_MACHINE.get()), "block.mc_stock_market.cr_vending_machine", 260.0),
-            new ShopEntry("BLANK_CERT", new ItemStack(ModItems.STOCK_CERTIFICATE.get()), "item.mc_stock_market.stock_certificate", 40.0),
+            new ShopEntry("ONLINE_SHOP", new ItemStack(ModItems.ONLINE_SHOP_TERMINAL.get()), "item.mc_stock_market.online_shop_terminal", 240.0),
             new ShopEntry("GUIDE_BOOK", new ItemStack(ModItems.STOCK_GUIDE_BOOK.get()), "item.mc_stock_market.stock_guide_book", 15.0),
             new ShopEntry("IGS_CONTRACT", new ItemStack(ModItems.IGS_SECURITY_CONTRACT.get()), "item.mc_stock_market.igs_security_contract", 250.0),
-            new ShopEntry("XP_BUNDLE", new ItemStack(Items.EXPERIENCE_BOTTLE, 4), "gui.mc_stock_market.broker.item_xp", 55.0)
+            new ShopEntry("XP_BUNDLE", new ItemStack(Items.EXPERIENCE_BOTTLE, 4), "gui.mc_stock_market.broker.item_xp", 45.0)
     };
 
     private int winX, winY, winW, winH;

@@ -31,8 +31,12 @@ public class VendingMachineScreen extends Screen {
 
     private static final int TAB_SYSTEM = 0;
     private static final int TAB_FREE = 1;
+    private static final String[] CATS = {"all", "building", "mining_tech", "farm_supply", "rare_luxury"};
 
     private int activeTab = TAB_SYSTEM;
+    private int selectedCat = 0;
+    private int sellPage = 0;
+    private int buyPage = 0;
     private boolean onlyMyListings = false;
     private int freePage = 0;
     private String listPriceText = "100";
@@ -69,6 +73,17 @@ public class VendingMachineScreen extends Screen {
         bodyH = Math.max(150, winY + winH - 6 - bodyY);
 
         rebuildDynamicWidgets();
+    }
+
+    private List<ClientMarketData.VendingOfferEntry> filteredSellOffers() {
+        List<ClientMarketData.VendingOfferEntry> all = ClientMarketData.vendingSellOffers();
+        if (selectedCat == 0) return all;
+        String want = CATS[selectedCat];
+        List<ClientMarketData.VendingOfferEntry> out = new ArrayList<>();
+        for (ClientMarketData.VendingOfferEntry o : all) {
+            if (want.equalsIgnoreCase(o.category())) out.add(o);
+        }
+        return out;
     }
 
     private int freeRowsPerPage() {
@@ -120,16 +135,50 @@ public class VendingMachineScreen extends Screen {
     }
 
     private void buildSystemMarketButtons() {
-        int leftW = (int) ((winW - 18) * 0.54);
+        int leftW = (int) ((winW - 18) * 0.56);
         int rightX = winX + 6 + leftW + 6;
         int rightW = winW - 18 - leftW;
 
-        // Left: 6 Daily Sell Offers (buy with CR)
-        List<ClientMarketData.VendingOfferEntry> sells = ClientMarketData.vendingSellOffers();
-        int rowH = Math.max(24, (bodyH - 22) / 6);
-        for (int i = 0; i < Math.min(6, sells.size()); i++) {
-            ClientMarketData.VendingOfferEntry o = sells.get(i);
-            int ry = bodyY + 18 + i * rowH;
+        // Category pills along top of Left panel (5 compact buttons)
+        int catY = bodyY + 16;
+        int catW = (leftW - 18) / CATS.length;
+        for (int i = 0; i < CATS.length; i++) {
+            final int idx = i;
+            String key = (i == 0) ? "gui.mc_stock_market.vending.cat.all" : ("gui.mc_stock_market.vending.cat." + CATS[i]);
+            Button cb = Button.builder(Component.translatable(key), b -> {
+                selectedCat = idx;
+                sellPage = 0;
+                rebuildDynamicWidgets();
+            }).bounds(winX + 9 + i * (catW + 2), catY, catW, 14).build();
+            cb.active = (selectedCat != i);
+            addRenderableWidget(cb);
+        }
+
+        // Left: Paginated Daily Sell Offers (6 per page across all 16 offers!)
+        List<ClientMarketData.VendingOfferEntry> sells = filteredSellOffers();
+        int sellPerPage = 6;
+        int sellPages = Math.max(1, (sells.size() + sellPerPage - 1) / sellPerPage);
+        sellPage = Math.max(0, Math.min(sellPage, sellPages - 1));
+
+        Button sPrev = Button.builder(Component.literal("<"), b -> {
+            sellPage = Math.max(0, sellPage - 1);
+            rebuildDynamicWidgets();
+        }).bounds(winX + 6 + leftW - 44, bodyY + 2, 16, 12).build();
+        sPrev.active = sellPage > 0;
+        addRenderableWidget(sPrev);
+
+        Button sNext = Button.builder(Component.literal(">"), b -> {
+            sellPage = Math.min(sellPages - 1, sellPage + 1);
+            rebuildDynamicWidgets();
+        }).bounds(winX + 6 + leftW - 22, bodyY + 2, 16, 12).build();
+        sNext.active = sellPage < sellPages - 1;
+        addRenderableWidget(sNext);
+
+        int sellStart = sellPage * sellPerPage;
+        int rowH = Math.max(23, (bodyH - 36) / sellPerPage);
+        for (int i = 0; i < sellPerPage && (sellStart + i) < sells.size(); i++) {
+            ClientMarketData.VendingOfferEntry o = sells.get(sellStart + i);
+            int ry = bodyY + 33 + i * rowH;
             Button buyBtn = Button.builder(Component.translatable("gui.mc_stock_market.vending.btn_buy"),
                     b -> sendAction("VENDING_SYS_BUY", o.offerId(), 1, 0.0))
                     .bounds(winX + 6 + leftW - 44, ry + 3, 38, 15).build();
@@ -137,11 +186,30 @@ public class VendingMachineScreen extends Screen {
             addRenderableWidget(buyBtn);
         }
 
-        // Right: 4 Daily Buyback Offers (sell items for CR)
+        // Right: Paginated Daily Buyback Offers (4 per page across 8 offers!)
         List<ClientMarketData.VendingOfferEntry> buys = ClientMarketData.vendingBuybackOffers();
-        int bRowH = Math.max(30, (bodyH - 36) / 4);
-        for (int i = 0; i < Math.min(4, buys.size()); i++) {
-            ClientMarketData.VendingOfferEntry o = buys.get(i);
+        int buyPerPage = 4;
+        int buyPages = Math.max(1, (buys.size() + buyPerPage - 1) / buyPerPage);
+        buyPage = Math.max(0, Math.min(buyPage, buyPages - 1));
+
+        Button bPrev = Button.builder(Component.literal("<"), b -> {
+            buyPage = Math.max(0, buyPage - 1);
+            rebuildDynamicWidgets();
+        }).bounds(rightX + rightW - 44, bodyY + 2, 16, 12).build();
+        bPrev.active = buyPage > 0;
+        addRenderableWidget(bPrev);
+
+        Button bNext = Button.builder(Component.literal(">"), b -> {
+            buyPage = Math.min(buyPages - 1, buyPage + 1);
+            rebuildDynamicWidgets();
+        }).bounds(rightX + rightW - 22, bodyY + 2, 16, 12).build();
+        bNext.active = buyPage < buyPages - 1;
+        addRenderableWidget(bNext);
+
+        int buyStart = buyPage * buyPerPage;
+        int bRowH = Math.max(30, (bodyH - 36) / buyPerPage);
+        for (int i = 0; i < buyPerPage && (buyStart + i) < buys.size(); i++) {
+            ClientMarketData.VendingOfferEntry o = buys.get(buyStart + i);
             int ry = bodyY + 18 + i * bRowH;
             Button sellBtn = Button.builder(Component.translatable("gui.mc_stock_market.vending.btn_sell"),
                     b -> sendAction("VENDING_SYS_SELL", o.offerId(), 1, 0.0))
@@ -255,7 +323,7 @@ public class VendingMachineScreen extends Screen {
         StockMarketScreen.drawMcRecessed(g, winX + 5, winY + 5, winW - 10, topBarH - 4, CRT_BAR);
 
         if (activeTab == TAB_SYSTEM) {
-            int leftW = (int) ((winW - 18) * 0.54);
+            int leftW = (int) ((winW - 18) * 0.56);
             int rightX = winX + 6 + leftW + 6;
             int rightW = winW - 18 - leftW;
             StockMarketScreen.drawMcRecessed(g, winX + 6, bodyY, leftW, bodyH, MC_BG_INNER);
@@ -300,23 +368,35 @@ public class VendingMachineScreen extends Screen {
     }
 
     private void renderSystemMarket(GuiGraphics g, int mouseX, int mouseY) {
-        int leftW = (int) ((winW - 18) * 0.54);
+        int leftW = (int) ((winW - 18) * 0.56);
         int rightX = winX + 6 + leftW + 6;
         int rightW = winW - 18 - leftW;
 
-        g.drawString(this.font, Component.translatable("gui.mc_stock_market.vending.sys_sell_hdr"),
-                winX + 11, bodyY + 5, MC_INK, false);
-        g.drawString(this.font, Component.translatable("gui.mc_stock_market.vending.sys_buy_hdr"),
-                rightX + 5, bodyY + 5, MC_INK, false);
+        List<ClientMarketData.VendingOfferEntry> sells = filteredSellOffers();
+        int sellPerPage = 6;
+        int sellPages = Math.max(1, (sells.size() + sellPerPage - 1) / sellPerPage);
+        int curSellPage = Math.max(0, Math.min(sellPage, sellPages - 1));
+
+        List<ClientMarketData.VendingOfferEntry> buys = ClientMarketData.vendingBuybackOffers();
+        int buyPerPage = 4;
+        int buyPages = Math.max(1, (buys.size() + buyPerPage - 1) / buyPerPage);
+        int curBuyPage = Math.max(0, Math.min(buyPage, buyPages - 1));
+
+        g.drawString(this.font, Component.translatable("gui.mc_stock_market.vending.sys_sell_hdr").getString()
+                        + " (" + (curSellPage + 1) + "/" + sellPages + ")",
+                winX + 11, bodyY + 4, MC_INK, false);
+        g.drawString(this.font, Component.translatable("gui.mc_stock_market.vending.sys_buy_hdr").getString()
+                        + " (" + (curBuyPage + 1) + "/" + buyPages + ")",
+                rightX + 5, bodyY + 4, MC_INK, false);
 
         ItemStack hovered = ItemStack.EMPTY;
 
-        // Left: 6 Daily Sell Offers
-        List<ClientMarketData.VendingOfferEntry> sells = ClientMarketData.vendingSellOffers();
-        int rowH = Math.max(24, (bodyH - 22) / 6);
-        for (int i = 0; i < Math.min(6, sells.size()); i++) {
-            ClientMarketData.VendingOfferEntry o = sells.get(i);
-            int ry = bodyY + 18 + i * rowH;
+        // Left: Paginated & Categorized Daily Sell Offers
+        int sellStart = curSellPage * sellPerPage;
+        int rowH = Math.max(23, (bodyH - 36) / sellPerPage);
+        for (int i = 0; i < sellPerPage && (sellStart + i) < sells.size(); i++) {
+            ClientMarketData.VendingOfferEntry o = sells.get(sellStart + i);
+            int ry = bodyY + 33 + i * rowH;
             StockMarketScreen.drawMcRecessed(g, winX + 9, ry, leftW - 6, 21, CRT_BAR);
             StockMarketScreen.drawMcSlot(g, winX + 11, ry + 1);
             ItemStack icon = o.displayStack();
@@ -340,11 +420,11 @@ public class VendingMachineScreen extends Screen {
                     o.remaining() <= 0 ? TEXT_MUTED : priceCol, true);
         }
 
-        // Right: 4 Daily Buybacks
-        List<ClientMarketData.VendingOfferEntry> buys = ClientMarketData.vendingBuybackOffers();
-        int bRowH = Math.max(30, (bodyH - 36) / 4);
-        for (int i = 0; i < Math.min(4, buys.size()); i++) {
-            ClientMarketData.VendingOfferEntry o = buys.get(i);
+        // Right: Paginated Daily Buybacks (8 total, 4 per page)
+        int buyStart = curBuyPage * buyPerPage;
+        int bRowH = Math.max(30, (bodyH - 36) / buyPerPage);
+        for (int i = 0; i < buyPerPage && (buyStart + i) < buys.size(); i++) {
+            ClientMarketData.VendingOfferEntry o = buys.get(buyStart + i);
             int ry = bodyY + 18 + i * bRowH;
             StockMarketScreen.drawMcRecessed(g, rightX + 3, ry, rightW - 6, 25, CRT_BAR);
             StockMarketScreen.drawMcSlot(g, rightX + 5, ry + 3);

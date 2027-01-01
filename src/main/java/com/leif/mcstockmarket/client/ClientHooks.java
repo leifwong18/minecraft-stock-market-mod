@@ -26,6 +26,8 @@ public final class ClientHooks {
                 mc.setScreen(new VendingMachineScreen());
             } else if (initialTab == ModNetwork.SCREEN_BROKER) {
                 mc.setScreen(new BrokerScreen());
+            } else if (initialTab == ModNetwork.SCREEN_ONLINE_SHOP) {
+                mc.setScreen(new OnlineShopScreen());
             } else {
                 mc.setScreen(new StockMarketScreen(initialTab));
             }
@@ -41,6 +43,8 @@ public final class ClientHooks {
             vmScreen.onDataUpdated();
         } else if (mc.screen instanceof BrokerScreen brokerScreen) {
             brokerScreen.onDataUpdated();
+        } else if (mc.screen instanceof OnlineShopScreen onlineScreen) {
+            onlineScreen.onDataUpdated();
         }
     }
 
@@ -76,5 +80,9 @@ public final class ClientHooks {
     public static void openLedBoardConfig(net.minecraft.core.BlockPos pos, int displayMode, String target,
                                           int alertMode, double threshold, double currentPrice) {
         Minecraft.getInstance().setScreen(new LedBoardConfigScreen(pos, displayMode, target, alertMode, threshold, currentPrice));
+    }
+
+    public static void openParcelUnbox(int handOrdinal, String itemId, int count, double totalPaidCr) {
+        Minecraft.getInstance().setScreen(new ParcelUnboxScreen(handOrdinal, itemId, count, totalPaidCr));
     }
 }

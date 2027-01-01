@@ -159,6 +159,11 @@ public final class IgsSecurityHandler {
         if (hpAttr != null) hpAttr.setBaseValue(maxHp);
         golem.setHealth((float) maxHp);
 
+        var followAttr = golem.getAttribute(Attributes.FOLLOW_RANGE);
+        if (followAttr != null) followAttr.setBaseValue(36.0);
+        var speedAttr = golem.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speedAttr != null) speedAttr.setBaseValue(elite ? 0.34 : 0.31);
+
         if (elite) {
             var atkAttr = golem.getAttribute(Attributes.ATTACK_DAMAGE);
             if (atkAttr != null) atkAttr.setBaseValue(21.0);
@@ -188,7 +193,7 @@ public final class IgsSecurityHandler {
     }
 
     /**
-     * Periodic bodyguard escort, threat acquisition, and shift expiration tick (called every 10 server ticks).
+     * Periodic bodyguard escort, aggressive Debt Collector pursuit, and shift expiration tick (every 10 ticks).
      */
     public static void tickActiveGuards(MinecraftServer server) {
         if (server == null) return;
@@ -223,10 +228,6 @@ public final class IgsSecurityHandler {
                     golem.heal(2.0f);
                 }
 
-                if (owner == null || !owner.isAlive() || owner.level() != level) {
-                    continue;
-                }
-
                 // Clear illegal targets (never attack players or villagers)
                 LivingEntity curTarget = golem.getTarget();
                 if (curTarget instanceof Player || curTarget instanceof AbstractVillager || isIgsGuard(curTarget)) {
@@ -234,26 +235,41 @@ public final class IgsSecurityHandler {
                     curTarget = null;
                 }
 
-                // Acquire nearest hostile mob / Exchange Debt Collector threatening the owner
-                if (curTarget == null || !curTarget.isAlive() || curTarget.distanceToSqr(owner) > 400.0) {
-                    AABB scan = owner.getBoundingBox().inflate(16.0);
-                    List<LivingEntity> hostiles = level.getEntitiesOfClass(LivingEntity.class, scan,
-                            m -> m instanceof Enemy && m.isAlive() && !(m instanceof Player) && !isIgsGuard(m));
-                    LivingEntity best = null;
-                    double bestDist = Double.MAX_VALUE;
-                    for (LivingEntity h : hostiles) {
-                        double d = h.distanceToSqr(owner);
-                        if (d < bestDist) {
-                            bestDist = d;
-                            best = h;
-                        }
-                    }
-                    if (best != null) {
-                        golem.setTarget(best);
+                // Scan around BOTH golem and owner (28-block radius); strictly prioritize Debt Collectors first!
+                AABB scan = owner != null && owner.isAlive() && owner.level() == level
+                        ? owner.getBoundingBox().minmax(golem.getBoundingBox()).inflate(28.0)
+                        : golem.getBoundingBox().inflate(24.0);
+                List<LivingEntity> hostiles = level.getEntitiesOfClass(LivingEntity.class, scan,
+                        m -> (m instanceof Enemy || DebtEnforcementHandler.isDebtCollector(m))
+                                && m.isAlive() && !(m instanceof Player) && !isIgsGuard(m));
+
+                LivingEntity best = null;
+                double bestScore = Double.MAX_VALUE;
+                for (LivingEntity h : hostiles) {
+                    double d = owner != null && owner.level() == level ? h.distanceToSqr(owner) : h.distanceToSqr(golem);
+                    // Strongly prioritize Debt Collectors (weighted 10x closer) so IGS guards always intercept them first!
+                    double score = DebtEnforcementHandler.isDebtCollector(h) ? d * 0.1 : d;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = h;
                     }
                 }
+                if (best != null) {
+                    if (curTarget != best) {
+                        golem.setTarget(best);
+                    }
+                    // Actively drive melee pathfinding so the guard charges Debt Collectors & raiders immediately
+                    if (golem.distanceToSqr(best) > 4.0) {
+                        golem.getNavigation().moveTo(best, 1.25);
+                    }
+                    continue;
+                }
 
-                // Escort follow & catch-up teleport
+                if (owner == null || !owner.isAlive() || owner.level() != level) {
+                    continue;
+                }
+
+                // Escort follow & catch-up teleport when no threats are present
                 double distSq = golem.distanceToSqr(owner);
                 if (distSq > 676.0) { // > 26 blocks -> teleport safely beside owner
                     golem.teleportTo(owner.getX() + (level.random.nextDouble() - 0.5) * 2.0,
@@ -277,17 +293,10 @@ public final class IgsSecurityHandler {
 
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
         Entity attacker = event.getSource().getEntity();
-        // Prevent friendly fire from IGS Guard to players/villagers/other guards
+        // Prevent friendly fire FROM IGS Guard TO players, villagers, or other guards
+        // (Players hitting their own guard deal normal damage as expected, and the guard will never retaliate!)
         if (isIgsGuard(attacker)) {
             if (event.getEntity() instanceof Player || event.getEntity() instanceof AbstractVillager || isIgsGuard(event.getEntity())) {
-                event.setCanceled(true);
-                return;
-            }
-        }
-        // Prevent owner accidentally hitting their own IGS guard
-        if (isIgsGuard(event.getEntity()) && attacker instanceof Player p) {
-            CompoundTag pd = event.getEntity().getPersistentData();
-            if (pd.hasUUID(TAG_OWNER) && p.getUUID().equals(pd.getUUID(TAG_OWNER))) {
                 event.setCanceled(true);
             }
         }

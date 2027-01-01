@@ -158,10 +158,10 @@ public class BrokerVillagerHandler {
             case "LED_BOARD" -> { reward = new ItemStack(ModItems.STOCK_LED_BOARD.get(), 1); price = 120.0; }
             case "TERMINAL" -> { reward = new ItemStack(ModItems.STOCK_TERMINAL.get(), 1); price = 220.0; }
             case "VENDING" -> { reward = new ItemStack(ModItems.CR_VENDING_MACHINE.get(), 1); price = 260.0; }
-            case "BLANK_CERT" -> { reward = new ItemStack(ModItems.STOCK_CERTIFICATE.get(), 1); price = 40.0; }
+            case "ONLINE_SHOP" -> { reward = new ItemStack(ModItems.ONLINE_SHOP_TERMINAL.get(), 1); price = 240.0; }
             case "GUIDE_BOOK" -> { reward = new ItemStack(ModItems.STOCK_GUIDE_BOOK.get(), 1); price = 15.0; }
             case "IGS_CONTRACT" -> { reward = new ItemStack(ModItems.IGS_SECURITY_CONTRACT.get(), 1); price = 250.0; }
-            case "XP_BUNDLE" -> { reward = new ItemStack(Items.EXPERIENCE_BOTTLE, 4); price = 55.0; }
+            case "XP_BUNDLE" -> { reward = new ItemStack(Items.EXPERIENCE_BOTTLE, 4); price = 45.0; }
             default -> { return; }
         }
 

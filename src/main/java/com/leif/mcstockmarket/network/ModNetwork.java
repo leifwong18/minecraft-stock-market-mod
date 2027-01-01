@@ -57,17 +57,20 @@ public class ModNetwork {
     public static final int SCREEN_POSITIONS = 12;
     public static final int SCREEN_VENDING = 13;
     public static final int SCREEN_BROKER = 14;
+    public static final int SCREEN_ONLINE_SHOP = 15;
     public static final int SCREEN_BANK = SCREEN_FX;
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar(MCStockMarket.MOD_ID).versioned("4");
+        PayloadRegistrar registrar = event.registrar(MCStockMarket.MOD_ID).versioned("5");
         registrar.playToClient(MarketSyncPayload.TYPE, MarketSyncPayload.STREAM_CODEC, ModNetwork::handleSyncClient);
         registrar.playToClient(MarketToastPayload.TYPE, MarketToastPayload.STREAM_CODEC, ModNetwork::handleToastClient);
         registrar.playToClient(GuiFeedbackPayload.TYPE, GuiFeedbackPayload.STREAM_CODEC, ModNetwork::handleGuiFeedbackClient);
         registrar.playToClient(CertificateUnsealPayload.TYPE, CertificateUnsealPayload.STREAM_CODEC, ModNetwork::handleCertificateUnsealClient);
         registrar.playToClient(LedBoardOpenPayload.TYPE, LedBoardOpenPayload.STREAM_CODEC, ModNetwork::handleLedBoardOpenClient);
+        registrar.playToClient(ParcelUnboxPayload.TYPE, ParcelUnboxPayload.STREAM_CODEC, ModNetwork::handleParcelUnboxClient);
         registrar.playToServer(TradeActionPayload.TYPE, TradeActionPayload.STREAM_CODEC, ModNetwork::handleTradeActionServer);
         registrar.playToServer(LedBoardUpdatePayload.TYPE, LedBoardUpdatePayload.STREAM_CODEC, ModNetwork::handleLedBoardUpdateServer);
+        registrar.playToServer(ParcelClaimPayload.TYPE, ParcelClaimPayload.STREAM_CODEC, ModNetwork::handleParcelClaimServer);
     }
 
     private static void handleSyncClient(MarketSyncPayload payload, IPayloadContext ctx) {
@@ -103,6 +106,13 @@ public class ModNetwork {
         }
     }
 
+    private static void handleParcelUnboxClient(ParcelUnboxPayload payload, IPayloadContext ctx) {
+        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            ctx.enqueueWork(() -> ClientHooks.openParcelUnbox(
+                    payload.handOrdinal(), payload.itemId(), payload.count(), payload.totalPaidCr()));
+        }
+    }
+
     private static void handleLedBoardUpdateServer(LedBoardUpdatePayload payload, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer player)) return;
@@ -112,6 +122,47 @@ public class ModNetwork {
                 be.applyWallConfig(player, payload.displayMode(), payload.target(),
                         payload.alertMode(), payload.threshold(), payload.autoThreshold());
             }
+        });
+    }
+
+    private static void handleParcelClaimServer(ParcelClaimPayload payload, IPayloadContext ctx) {
+        ctx.enqueueWork(() -> {
+            if (!(ctx.player() instanceof ServerPlayer player)) return;
+            net.minecraft.world.InteractionHand hand = payload.handOrdinal() == 1
+                    ? net.minecraft.world.InteractionHand.OFF_HAND
+                    : net.minecraft.world.InteractionHand.MAIN_HAND;
+            ItemStack parcel = player.getItemInHand(hand);
+            if (!parcel.is(com.leif.mcstockmarket.registry.ModItems.EXPRESS_PARCEL.get())) {
+                // Fallback: locate any held parcel in the other hand
+                hand = (hand == net.minecraft.world.InteractionHand.MAIN_HAND)
+                        ? net.minecraft.world.InteractionHand.OFF_HAND
+                        : net.minecraft.world.InteractionHand.MAIN_HAND;
+                parcel = player.getItemInHand(hand);
+                if (!parcel.is(com.leif.mcstockmarket.registry.ModItems.EXPRESS_PARCEL.get())) return;
+            }
+            var pd = parcel.get(com.leif.mcstockmarket.registry.ModDataComponents.PARCEL_DATA.get());
+            if (pd == null || pd.count() <= 0) return;
+            Item item = resolveItem(pd.itemId());
+            if (item == Items.AIR) return;
+
+            // Consume the 1-slot parcel first (which frees its slot!), then deliver exact item stack(s)
+            parcel.shrink(1);
+            int remaining = pd.count();
+            int maxStack = Math.max(1, item.getDefaultMaxStackSize());
+            while (remaining > 0) {
+                int batch = Math.min(remaining, maxStack);
+                ItemStack reward = new ItemStack(item, batch);
+                if (!player.getInventory().add(reward)) {
+                    player.drop(reward, false);
+                }
+                remaining -= batch;
+            }
+            player.inventoryMenu.broadcastChanges();
+            player.containerMenu.broadcastChanges();
+            player.level().playSound(null, player.blockPosition(),
+                    SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7f, 1.3f);
+            player.sendSystemMessage(Component.translatable("msg.mc_stock_market.parcel.claimed",
+                    item.getDescription(), pd.count()));
         });
     }
 
@@ -365,6 +416,20 @@ public class ModNetwork {
         }
         root.put("vending_free", freeTag);
 
+        ListTag onlineOrdersTag = new ListTag();
+        long nowTick = engine.getMarketTick();
+        for (VendingMarketService.OnlineOrder oo : vm.getPlayerPendingOrders(player.getUUID())) {
+            CompoundTag ot = new CompoundTag();
+            ot.putString("id", oo.getOrderId().toString());
+            ot.putString("item", oo.getItemId());
+            ot.putInt("count", oo.getCount());
+            ot.putDouble("price", oo.getItemPriceCr());
+            ot.putDouble("ship", oo.getShippingFeeCr());
+            ot.putLong("rem_ticks", oo.getRemainingTicks(nowTick));
+            onlineOrdersTag.add(ot);
+        }
+        root.put("online_orders", onlineOrdersTag);
+
         return root;
     }
 
@@ -377,6 +442,7 @@ public class ModNetwork {
             ot.putString("item", o.getItemId());
             ot.putInt("qty", o.getBundleQty());
             ot.putString("stock", o.getLinkedStock().getCode());
+            ot.putString("cat", o.getCategory().getCode());
             ot.putDouble("base", o.getBaseCr());
             ot.putDouble("live", o.computeLivePrice(engine));
             ot.putInt("rem", o.getRemainingStock());
@@ -906,6 +972,33 @@ public class ModNetwork {
                         cancelled.getDisplayName(), cancelled.getCount()), true);
                 data.setDirty();
                 syncAllOnlinePlayers(server);
+            }
+            case "ONLINE_ORDER" -> {
+                var res = vm.placeOnlineOrder(engine, player.getUUID(), player.getName().getString(),
+                        payload.symbol(), cfg);
+                sendFeedback(player, Component.translatable(res.key(), res.args()), res.success());
+                if (res.success()) {
+                    player.level().playSound(null, player.blockPosition(),
+                            SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.25f);
+                    data.setDirty();
+                    syncAllOnlinePlayers(server);
+                }
+            }
+            case "ONLINE_REFUND" -> {
+                UUID oid;
+                try {
+                    oid = UUID.fromString(payload.symbol());
+                } catch (IllegalArgumentException e) {
+                    return;
+                }
+                var res = vm.refundOnlineOrder(engine, player.getUUID(), player.getName().getString(), oid, cfg);
+                sendFeedback(player, Component.translatable(res.key(), res.args()), res.success());
+                if (res.success()) {
+                    player.level().playSound(null, player.blockPosition(),
+                            SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.0f);
+                    data.setDirty();
+                    syncAllOnlinePlayers(server);
+                }
             }
             default -> {}
         }

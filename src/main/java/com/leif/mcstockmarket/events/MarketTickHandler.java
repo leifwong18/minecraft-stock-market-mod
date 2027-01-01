@@ -46,6 +46,37 @@ public class MarketTickHandler {
         ModNetwork.sendToast(player, "toast.mc_stock_market.rank_up_title", after.getTranslationKey(), false);
     }
 
+    public static int deliverDueOnlineParcels(MinecraftServer server, StockMarketSavedData data) {
+        if (server == null || data == null) return 0;
+        long now = data.getEngine().getMarketTick();
+        int deliveredCount = 0;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            var dueList = data.getVendingMarket().pollDueOrdersForPlayer(player.getUUID(), now);
+            if (dueList.isEmpty()) continue;
+            for (var order : dueList) {
+                net.minecraft.world.item.ItemStack parcel =
+                        com.leif.mcstockmarket.item.ExpressParcelItem.createParcel(
+                                order.getItemId(), order.getCount(), order.getTotalPaidCr());
+                if (!player.getInventory().add(parcel)) {
+                    player.drop(parcel, false);
+                }
+                deliveredCount++;
+            }
+            player.inventoryMenu.broadcastChanges();
+            player.containerMenu.broadcastChanges();
+            player.level().playSound(null, player.blockPosition(),
+                    SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 0.9f, 1.2f);
+            player.sendSystemMessage(Component.translatable("msg.mc_stock_market.online.delivered", dueList.size()));
+            ModNetwork.sendToast(player, "toast.mc_stock_market.parcel_arrived_title",
+                    Component.translatable("toast.mc_stock_market.parcel_arrived_body", dueList.size()).getString(), false);
+            ModNetwork.syncToPlayer(player, false, 0);
+        }
+        if (deliveredCount > 0) {
+            data.setDirty();
+        }
+        return deliveredCount;
+    }
+
     public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         StockMarketSavedData data = StockMarketSavedData.get(server);
@@ -61,9 +92,10 @@ public class MarketTickHandler {
             IgsSecurityHandler.tickActiveGuards(server);
         }
 
-        // Check day -> night transition and village raids once per second
+        // Check day -> night transition, village raids, and mature Online Shop deliveries once per second
         if (tick % 20L == 0L) {
             checkWorldPhaseAndRaids(server, engine, cfg, data);
+            deliverDueOnlineParcels(server, data);
         }
 
         // Apply periodic Major Shareholder & Market-to-World reality buffs every 2 seconds

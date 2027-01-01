@@ -111,8 +111,15 @@ public class DebtEnforcementHandler {
         return stack.isDamageableItem() ? 5.0 * durabilityRatio : 0.3;
     }
 
+    public static final String TAG_DEBT_COLLECTOR = "mc_stock_market_debt_collector";
+
+    public static boolean isDebtCollector(net.minecraft.world.entity.Entity entity) {
+        return entity != null && entity.getPersistentData().getBoolean(TAG_DEBT_COLLECTOR);
+    }
+
     public static boolean isExempt(ItemStack stack) {
-        return stack.is(ModItems.STOCK_PHONE.get());
+        return stack.is(ModItems.STOCK_PHONE.get())
+                || stack.is(ModItems.ONLINE_SHOP_TERMINAL.get());
     }
 
     private static double armorMaterialValue(ArmorItem armor) {
@@ -141,7 +148,7 @@ public class DebtEnforcementHandler {
      * 2) Precious gems (Emerald/Diamond/Netherite) across main+offhand
      * 3) Offhand + main inventory items
      * 4) Worn armor slots (4 slots)
-     * Strictly exempts mc_stock_market:stock_phone.
+     * Strictly exempts mc_stock_market:stock_phone and online_shop_terminal.
      */
     public static boolean enforceSeizureOnPlayer(ServerPlayer player, StockMarketSavedData data, EngineConfig cfg) {
         MarketEngine engine = data.getEngine();
@@ -150,6 +157,7 @@ public class DebtEnforcementHandler {
         if (!loan.hasDebt()) return false;
 
         List<String> receiptParts = new ArrayList<>();
+        double totalSurplusReturned = 0.0;
 
         // Step 1: Cash + Stock holdings
         FinanceService.AccountLiquidationReport acctRep =
@@ -158,27 +166,28 @@ public class DebtEnforcementHandler {
             receiptParts.add(String.format("CR %.1f", acctRep.cashSeized()));
         }
         if (acctRep.stockProceeds() > 0.01) {
-            receiptParts.add(String.format("Stocks(%dsh) %.1f CR", acctRep.sharesSold(), acctRep.stockProceeds()));
+            receiptParts.add(Component.translatable("msg.mc_stock_market.seizure_stocks_part",
+                    acctRep.sharesSold(), String.format("%.1f", acctRep.stockProceeds())).getString());
         }
 
         // Step 2..4: Inventory seizure if still in debt
         Inventory inv = player.getInventory();
         if (loan.hasDebt()) {
             // Pass A: Hard currencies (Emerald / Diamond / Netherite Ingot) first
-            seizeMatchingSlots(inv.items, true, acc, loan, engine, cfg, receiptParts);
+            totalSurplusReturned += seizeMatchingSlots(inv.items, true, acc, loan, engine, cfg, receiptParts);
             if (cfg.liquidateArmorAndOffhand && loan.hasDebt()) {
-                seizeMatchingSlots(inv.offhand, true, acc, loan, engine, cfg, receiptParts);
+                totalSurplusReturned += seizeMatchingSlots(inv.offhand, true, acc, loan, engine, cfg, receiptParts);
             }
             // Pass B: Remaining offhand & main inventory
             if (cfg.liquidateArmorAndOffhand && loan.hasDebt()) {
-                seizeMatchingSlots(inv.offhand, false, acc, loan, engine, cfg, receiptParts);
+                totalSurplusReturned += seizeMatchingSlots(inv.offhand, false, acc, loan, engine, cfg, receiptParts);
             }
             if (loan.hasDebt()) {
-                seizeMatchingSlots(inv.items, false, acc, loan, engine, cfg, receiptParts);
+                totalSurplusReturned += seizeMatchingSlots(inv.items, false, acc, loan, engine, cfg, receiptParts);
             }
             // Pass C: Worn armor slots (helmet, chestplate, leggings, boots)
             if (cfg.liquidateArmorAndOffhand && loan.hasDebt()) {
-                seizeMatchingSlots(inv.armor, false, acc, loan, engine, cfg, receiptParts);
+                totalSurplusReturned += seizeMatchingSlots(inv.armor, false, acc, loan, engine, cfg, receiptParts);
             }
         }
 
@@ -188,10 +197,15 @@ public class DebtEnforcementHandler {
 
         data.setDirty();
         player.inventoryMenu.broadcastChanges();
+        player.containerMenu.broadcastChanges();
 
         String summary = String.join(", ", receiptParts.subList(0, Math.min(8, receiptParts.size())));
         if (receiptParts.size() > 8) {
             summary += " ... (+" + (receiptParts.size() - 8) + ")";
+        }
+        if (totalSurplusReturned > 0.01) {
+            summary += " " + Component.translatable("msg.mc_stock_market.seizure_change_part",
+                    String.format("%.1f", totalSurplusReturned)).getString();
         }
 
         player.sendSystemMessage(Component.translatable("news.mc_stock_market.seizure_receipt",
@@ -199,14 +213,16 @@ public class DebtEnforcementHandler {
         player.level().playSound(null, player.blockPosition(),
                 SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.8f, 0.65f);
         ModNetwork.sendToast(player, "toast.mc_stock_market.seizure_title",
-                String.format("Debt left: %.1f CR", loan.getTotalDebt()), true);
+                Component.translatable("toast.mc_stock_market.seizure_body",
+                        String.format("%.1f", loan.getTotalDebt())).getString(), true);
         ModNetwork.syncToPlayer(player, false, 0);
         return true;
     }
 
-    private static void seizeMatchingSlots(List<ItemStack> slots, boolean hardCurrencyOnly,
-                                           PlayerAccount acc, LoanState loan,
-                                           MarketEngine engine, EngineConfig cfg, List<String> receiptParts) {
+    private static double seizeMatchingSlots(List<ItemStack> slots, boolean hardCurrencyOnly,
+                                             PlayerAccount acc, LoanState loan,
+                                             MarketEngine engine, EngineConfig cfg, List<String> receiptParts) {
+        double surplusTotal = 0.0;
         for (int i = 0; i < slots.size() && loan.hasDebt(); i++) {
             ItemStack stack = slots.get(i);
             if (stack.isEmpty() || isExempt(stack)) continue;
@@ -225,6 +241,7 @@ public class DebtEnforcementHandler {
             double surplus = credit - applied;
             if (surplus > 0.01) {
                 acc.addBalance(surplus);
+                surplusTotal += surplus;
             }
 
             String itemName = stack.getHoverName().getString();
@@ -232,8 +249,10 @@ public class DebtEnforcementHandler {
             if (stack.isEmpty()) {
                 slots.set(i, ItemStack.EMPTY);
             }
-            receiptParts.add(String.format("%s x%d (%.1f CR)", itemName, take, applied));
+            // Show true item valuation (credit) so players see consistent per-unit prices + explicit change
+            receiptParts.add(String.format("%s x%d (%.1f CR)", itemName, take, credit));
         }
+        return surplusTotal;
     }
 
     /**
@@ -263,16 +282,17 @@ public class DebtEnforcementHandler {
             Pillager collector = EntityType.PILLAGER.create(level);
             if (collector == null) continue;
             double angle = level.random.nextDouble() * Math.PI * 2.0;
-            double dx = Math.cos(angle) * (6.0 + level.random.nextDouble() * 4.0);
-            double dz = Math.sin(angle) * (6.0 + level.random.nextDouble() * 4.0);
+            double dx = Math.cos(angle) * (4.5 + level.random.nextDouble() * 3.0);
+            double dz = Math.sin(angle) * (4.5 + level.random.nextDouble() * 3.0);
             double x = origin.getX() + dx;
             double z = origin.getZ() + dz;
-            double y = origin.getY() + 1.0;
+            double y = origin.getY() + 0.5;
 
             collector.moveTo(x, y, z, level.random.nextFloat() * 360.0f, 0.0f);
             collector.setCustomName(Component.translatable("entity.mc_stock_market.debt_collector"));
             collector.setCustomNameVisible(true);
             collector.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
+            collector.getPersistentData().putBoolean(TAG_DEBT_COLLECTOR, true);
             collector.setTarget(player);
             level.addFreshEntity(collector);
         }

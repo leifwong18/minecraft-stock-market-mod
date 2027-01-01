@@ -21,6 +21,7 @@ public class ModCreativeTabs {
                         output.accept(ModItems.STOCK_TERMINAL.get());
                         output.accept(ModItems.STOCK_LED_BOARD.get());
                         output.accept(ModItems.CR_VENDING_MACHINE.get());
+                        output.accept(ModItems.ONLINE_SHOP_TERMINAL.get());
                         output.accept(ModItems.STOCK_CERTIFICATE.get());
                         output.accept(ModItems.STOCK_GUIDE_BOOK.get());
                         output.accept(ModItems.ANCIENT_STOCK_CERTIFICATE.get());

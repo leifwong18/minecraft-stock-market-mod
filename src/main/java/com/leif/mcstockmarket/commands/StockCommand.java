@@ -160,6 +160,9 @@ public class StockCommand {
                                         .then(Commands.literal("down").executes(ctx -> execAdminLimit(ctx, false)))))
                         .then(Commands.literal("vendrefresh")
                                 .executes(StockCommand::execAdminVendRefresh))
+                        .then(Commands.literal("deliver")
+                                .then(Commands.argument("target", EntityArgument.player())
+                                        .executes(StockCommand::execAdminDeliver)))
                         .then(Commands.literal("reset").executes(StockCommand::execAdminReset)))
         );
     }
@@ -637,6 +640,30 @@ public class StockCommand {
         com.leif.mcstockmarket.network.ModNetwork.syncAllOnlinePlayers(server);
         data.setDirty();
         ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.vendrefresh", nextDay), true);
+        return 1;
+    }
+
+    private static int execAdminDeliver(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer target = EntityArgument.getPlayer(ctx, "target");
+        MinecraftServer server = ctx.getSource().getServer();
+        StockMarketSavedData data = StockMarketSavedData.get(server);
+        int marked = data.getVendingMarket().markPlayerOrdersDueNow(target.getUUID(), data.getEngine().getMarketTick());
+        if (marked > 0) {
+            int delivered = MarketTickHandler.deliverDueOnlineParcels(server, data);
+            ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.deliver",
+                    target.getName().getString(), delivered), true);
+        } else {
+            // Deliver a demo sample Express Parcel so players can immediately test the 60 FPS unboxing screen!
+            ItemStack sample = com.leif.mcstockmarket.item.ExpressParcelItem.createParcel("minecraft:golden_apple", 4, 160.0);
+            if (!target.getInventory().add(sample)) {
+                target.drop(sample, false);
+            }
+            target.inventoryMenu.broadcastChanges();
+            target.level().playSound(null, target.blockPosition(),
+                    SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 0.9f, 1.2f);
+            ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.deliver_sample",
+                    target.getName().getString()), true);
+        }
         return 1;
     }
 

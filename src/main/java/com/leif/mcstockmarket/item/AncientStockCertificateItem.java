@@ -68,12 +68,25 @@ public class AncientStockCertificateItem extends Item {
             StockId[] allStocks = StockId.values();
             StockId chosen = allStocks[level.random.nextInt(allStocks.length)];
 
-            // Standard dungeon (tier 0): 5..15 shares; High-tier relic dungeon (tier 1): 15..50 shares
+            // v1.8.0 Balanced weighted share rolls (reduces instant windfalls; Legendary stays exciting & rare!)
+            double roll = level.random.nextDouble();
             int shares;
             if (tier >= 1) {
-                shares = 15 + level.random.nextInt(36); // 15..50
+                // High-tier ruins: 72% (6..16), 24% (17..25), 4% Legendary (26..38)
+                if (roll < 0.04) {
+                    shares = 26 + level.random.nextInt(13); // 26..38 (Legendary)
+                } else if (roll < 0.28) {
+                    shares = 17 + level.random.nextInt(9);  // 17..25 (Rare)
+                } else {
+                    shares = 6 + level.random.nextInt(11);  // 6..16 (Standard high-tier)
+                }
             } else {
-                shares = 5 + level.random.nextInt(11);  // 5..15
+                // Standard ruins / villages / shipwrecks: 86% (2..8), 14% (9..14)
+                if (roll < 0.14) {
+                    shares = 9 + level.random.nextInt(6);   // 9..14
+                } else {
+                    shares = 2 + level.random.nextInt(7);   // 2..8
+                }
             }
             int rarityTier = computeRarityTier(shares);
             double valueCr = engine.getStock(chosen).getPrice() * shares;

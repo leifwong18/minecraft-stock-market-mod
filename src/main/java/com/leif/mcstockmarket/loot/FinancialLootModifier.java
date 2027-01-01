@@ -15,8 +15,9 @@ import net.neoforged.neoforge.common.loot.LootModifier;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * NeoForge Global Loot Modifier injecting Ancient Bearer Certificates, Distressed Junk Bonds,
- * and rare Financial Relics into vanilla dungeon, temple, bastion, ancient city, and end city chests.
+ * NeoForge Global Loot Modifier injecting Blank Stock Certificates, Ancient Bearer Certificates,
+ * Distressed Junk Bonds, and rare Financial Relics into villages, shipwrecks, ruins, dungeons,
+ * temples, trial chambers, bastions, ancient cities, and end cities (v1.8.0).
  */
 public class FinancialLootModifier extends LootModifier {
     public static final MapCodec<FinancialLootModifier> CODEC = RecordCodecBuilder.mapCodec(inst ->
@@ -24,26 +25,33 @@ public class FinancialLootModifier extends LootModifier {
                     Codec.INT.fieldOf("tier").forGetter(m -> m.tier),
                     Codec.DOUBLE.fieldOf("cert_chance").forGetter(m -> m.certChance),
                     Codec.DOUBLE.fieldOf("bond_chance").forGetter(m -> m.bondChance),
-                    Codec.DOUBLE.fieldOf("relic_chance").forGetter(m -> m.relicChance)
+                    Codec.DOUBLE.fieldOf("relic_chance").forGetter(m -> m.relicChance),
+                    Codec.DOUBLE.optionalFieldOf("blank_cert_chance", 0.25).forGetter(m -> m.blankCertChance)
             )).apply(inst, FinancialLootModifier::new));
 
     private final int tier;
     private final double certChance;
     private final double bondChance;
     private final double relicChance;
+    private final double blankCertChance;
 
     public FinancialLootModifier(LootItemCondition[] conditionsIn, int tier,
-                                 double certChance, double bondChance, double relicChance) {
+                                 double certChance, double bondChance, double relicChance, double blankCertChance) {
         super(conditionsIn);
         this.tier = tier;
         this.certChance = certChance;
         this.bondChance = bondChance;
         this.relicChance = relicChance;
+        this.blankCertChance = blankCertChance;
     }
 
     @Override
     protected @NotNull ObjectArrayList<ItemStack> doApply(ObjectArrayList<ItemStack> generatedLoot, LootContext context) {
         RandomSource rng = context.getRandom();
+        if (rng.nextDouble() < blankCertChance) {
+            int qty = (tier >= 1 && rng.nextDouble() < 0.45) ? 2 : 1;
+            generatedLoot.add(new ItemStack(ModItems.STOCK_CERTIFICATE.get(), qty));
+        }
         if (rng.nextDouble() < certChance) {
             generatedLoot.add(AncientStockCertificateItem.create(tier));
         }

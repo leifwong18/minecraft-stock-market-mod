@@ -51,14 +51,14 @@ public class DistressedJunkBondItem extends Item {
             double roll = level.random.nextDouble();
             double payout;
             int rarity;
-            if (roll < 0.05) {
-                payout = 900.0 + level.random.nextInt(1301); // 900..2200 CR JACKPOT!
+            if (roll < 0.02) {
+                payout = 500.0 + level.random.nextInt(601); // 500..1100 CR RARE JACKPOT (2%)
                 rarity = 2;
-            } else if (roll < 0.25) {
-                payout = 150.0 + level.random.nextInt(171);  // 150..320 CR
+            } else if (roll < 0.16) {
+                payout = 90.0 + level.random.nextInt(121);  // 90..210 CR restructuring (14%)
                 rarity = 1;
             } else {
-                payout = 25.0 + level.random.nextInt(51);    // 25..75 CR
+                payout = 15.0 + level.random.nextInt(41);   // 15..55 CR residual recovery (84%)
                 rarity = 0;
             }
 
