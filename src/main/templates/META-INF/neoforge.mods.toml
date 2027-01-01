@@ -10,7 +10,9 @@ displayName="${mod_name}"
 displayURL="https://github.com/leifwong18/minecraft-stock-market-mod"
 logoFile="logo.png"
 authors="${mod_authors}"
-description='''${mod_description}'''
+description='''Minecraft 1.21.1 (NeoForge) 動態股市與金融生態模組：7 大上市企業、實時 K 線、2D LED 大螢幕、央行 AMM 外匯池、信用貸款與資產清繳、IGS 鐵傀儡安保、分類自助販賣機與手持網購合單快遞、跨維度遺跡寶藏及四語本地化。
+
+Dynamic Stock Market & Financial Ecosystem Mod for Minecraft 1.21.1 (NeoForge): 7 live stocks, real-time K-lines, 2D Wall LED screens, AMM FX pool, loans & enforcement, IGS Iron Golem security, categorized vending & handheld express shop, cross-dimension dungeon relics, and 4 built-in languages.'''
 
 [[dependencies.${mod_id}]]
 modId="neoforge"
