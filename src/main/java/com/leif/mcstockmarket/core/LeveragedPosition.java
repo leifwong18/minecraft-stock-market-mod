@@ -11,6 +11,7 @@ public class LeveragedPosition {
     private final double entryPrice;
     private final double margin;
     private final long openedTick;
+    private boolean sniperProtected;
 
     public LeveragedPosition(UUID positionId, StockId stockId, boolean isShort, int shares, int leverage,
                              double entryPrice, double margin, long openedTick) {
@@ -24,37 +25,16 @@ public class LeveragedPosition {
         this.openedTick = openedTick;
     }
 
-    public UUID getPositionId() {
-        return positionId;
-    }
-
-    public StockId getStockId() {
-        return stockId;
-    }
-
-    public boolean isShort() {
-        return isShort;
-    }
-
-    public int getShares() {
-        return shares;
-    }
-
-    public int getLeverage() {
-        return leverage;
-    }
-
-    public double getEntryPrice() {
-        return entryPrice;
-    }
-
-    public double getMargin() {
-        return margin;
-    }
-
-    public long getOpenedTick() {
-        return openedTick;
-    }
+    public UUID getPositionId() { return positionId; }
+    public StockId getStockId() { return stockId; }
+    public boolean isShort() { return isShort; }
+    public int getShares() { return shares; }
+    public int getLeverage() { return leverage; }
+    public double getEntryPrice() { return entryPrice; }
+    public double getMargin() { return margin; }
+    public long getOpenedTick() { return openedTick; }
+    public boolean isSniperProtected() { return sniperProtected; }
+    public void setSniperProtected(boolean sniperProtected) { this.sniperProtected = sniperProtected; }
 
     public double computeUnrealizedPnl(double currentPrice) {
         double diff = isShort ? (entryPrice - currentPrice) : (currentPrice - entryPrice);
@@ -62,10 +42,11 @@ public class LeveragedPosition {
     }
 
     /**
-     * Triggers forced liquidation when loss reaches >= 85% of margin.
+     * Triggers forced liquidation when loss reaches >= 85% of margin (or 100% with Black Market Short Sniper buff).
      */
     public boolean shouldForceLiquidate(double currentPrice) {
         double pnl = computeUnrealizedPnl(currentPrice);
-        return pnl <= -0.85 * margin;
+        double threshold = sniperProtected ? -1.00 * margin : -0.85 * margin;
+        return pnl <= threshold;
     }
 }

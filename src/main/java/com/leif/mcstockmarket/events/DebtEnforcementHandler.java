@@ -119,7 +119,9 @@ public class DebtEnforcementHandler {
 
     public static boolean isExempt(ItemStack stack) {
         return stack.is(ModItems.STOCK_PHONE.get())
-                || stack.is(ModItems.ONLINE_SHOP_TERMINAL.get());
+                || stack.is(ModItems.ONLINE_SHOP_TERMINAL.get())
+                || stack.is(ModItems.STOCK_GUIDE_BOOK.get())
+                || stack.is(ModItems.DAILY_NEWSPAPER.get());
     }
 
     private static double armorMaterialValue(ArmorItem armor) {

@@ -126,7 +126,9 @@ public final class FinanceService {
             if (overdue && loan.getOverdueSinceTick() < 0L) {
                 loan.setOverdueSinceTick(now);
             }
-            double rate = overdue ? cfg.loanOverdueRate : cfg.loanDailyRate;
+            double macroMult = engine.getMacroSeason() != null
+                    ? engine.getMacroSeason().getLoanInterestMultiplier() : 1.0;
+            double rate = (overdue ? cfg.loanOverdueRate : cfg.loanDailyRate) * macroMult;
             for (long d = 0; d < daysElapsed; d++) {
                 double base = cfg.loanCompoundInterest ? loan.getTotalDebt() : loan.getPrincipal();
                 loan.setAccruedInterest(loan.getAccruedInterest() + base * rate);
@@ -265,7 +267,8 @@ public final class FinanceService {
         double price = engine.getStock(stockId).getPrice();
         double notional = price * shares;
         double margin = notional / leverage;
-        double fee = notional * cfg.buyTaxRate * Math.max(0.1, cfg.relicFeeMultiplier);
+        boolean useSniper = isShort && acc.isShortSniperActive();
+        double fee = useSniper ? 0.0 : (notional * cfg.buyTaxRate * Math.max(0.1, cfg.relicFeeMultiplier));
         double totalRequired = margin + fee;
 
         if (acc.getBalance() + 1e-6 < totalRequired) {
@@ -274,8 +277,12 @@ public final class FinanceService {
         }
 
         acc.addBalance(-totalRequired);
+        if (useSniper) {
+            acc.setShortSniperActive(false);
+        }
         LeveragedPosition pos = new LeveragedPosition(UUID.randomUUID(), stockId, isShort, shares, leverage,
                 price, margin, engine.getMarketTick());
+        pos.setSniperProtected(useSniper);
         acc.getLeveragedPositions().add(pos);
         engine.getStock(stockId).addVolume(shares);
         acc.addTradeRecord(new TradeRecord(engine.getMarketTick(),

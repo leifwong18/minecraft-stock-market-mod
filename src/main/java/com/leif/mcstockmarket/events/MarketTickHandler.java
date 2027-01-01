@@ -76,6 +76,7 @@ public class MarketTickHandler {
             if (shipment.shippingRefundCr() > 0.01) {
                 player.sendSystemMessage(Component.translatable("msg.mc_stock_market.online.delivered_bundle",
                         shipment.orders().size(), String.format("%.2f", shipment.shippingRefundCr())));
+                StockAdvancementHelper.grant(player, "bundle_saver", 80.0);
             } else {
                 player.sendSystemMessage(Component.translatable("msg.mc_stock_market.online.delivered",
                         shipment.orders().size()));
@@ -152,11 +153,24 @@ public class MarketTickHandler {
         long currentDay = tick / MarketEngine.TICKS_PER_DAY;
         if (currentDay > engine.getLastProcessedDay()) {
             engine.setLastProcessedDay(currentDay);
+            boolean seasonChanged = engine.onNewDayMacroCheck(currentDay);
             data.getVendingMarket().ensureDailyRotation(currentDay);
             for (PlayerAccount acc : engine.getAccounts().values()) {
                 acc.checkDailyReset(currentDay);
             }
             FinanceService.accrueDailyLoanInterest(engine, currentDay, cfg);
+
+            if (seasonChanged) {
+                var s = engine.getMacroSeason();
+                Component msg = Component.translatable("news.mc_stock_market.macro_shift",
+                        Component.translatable(s.getNameTranslationKey()),
+                        Component.translatable(s.getDescTranslationKey()));
+                engine.setLatestHeadline(msg.getString());
+                for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                    p.sendSystemMessage(msg);
+                    ModNetwork.sendToast(p, "toast.mc_stock_market.macro_title", s.getNameTranslationKey(), false);
+                }
+            }
 
             if (currentDay - engine.getLastEarningsDay() >= cfg.earningsPeriodDays) {
                 engine.setLastEarningsDay(currentDay);
@@ -251,8 +265,10 @@ public class MarketTickHandler {
             // Seize cash, stocks, and inventory items (exempting stock_phone)
             DebtEnforcementHandler.enforceSeizureOnPlayer(player, data, cfg);
 
-            // If still in debt after seizure & overdue >= 1 day, spawn Debt Collectors every half-day (12000 ticks)
+            // If still in debt after seizure & overdue >= 1 day, spawn Debt Collectors every half-day (unless PR Amnesty delayed)
+            long curDay = now / MarketEngine.TICKS_PER_DAY;
             if (loan.hasDebt() && cfg.enableDebtCollectors
+                    && curDay >= acc.getDebtCollectorDelayedUntilDay()
                     && (now - loan.getOverdueSinceTick()) >= MarketEngine.TICKS_PER_DAY
                     && (now - loan.getLastCollectorTick()) >= (MarketEngine.TICKS_PER_DAY / 2L)) {
                 loan.setLastCollectorTick(now);
@@ -294,6 +310,16 @@ public class MarketTickHandler {
         }
 
         List<FinanceService.DividendPayout> payouts = FinanceService.distributeWeeklyDividends(engine, cfg);
+        for (FinanceService.DividendPayout p : payouts) {
+            PlayerAccount pa = engine.getAccounts().get(p.playerId());
+            if (pa != null) {
+                pa.addDividendsEarned(p.cashDividend());
+                ServerPlayer sp = server.getPlayerList().getPlayer(p.playerId());
+                if (sp != null && pa.getTotalDividendsEarned() >= 1000.0) {
+                    StockAdvancementHelper.grant(sp, "dividend_earner", 150.0);
+                }
+            }
+        }
         MajorShareholderHandler.deliverWeeklyDividends(server, payouts);
     }
 

@@ -28,6 +28,12 @@ public final class ClientHooks {
                 mc.setScreen(new BrokerScreen());
             } else if (initialTab == ModNetwork.SCREEN_ONLINE_SHOP) {
                 mc.setScreen(new OnlineShopScreen());
+            } else if (initialTab == ModNetwork.TAB_RELIC_BAR) {
+                mc.setScreen(new RelicBarScreen());
+            } else if (initialTab == ModNetwork.TAB_BLACK_MARKET) {
+                mc.setScreen(new BlackMarketScreen());
+            } else if (initialTab == ModNetwork.TAB_NEWSPAPER) {
+                mc.setScreen(new DailyNewspaperScreen());
             } else {
                 mc.setScreen(new StockMarketScreen(initialTab));
             }
@@ -45,6 +51,10 @@ public final class ClientHooks {
             brokerScreen.onDataUpdated();
         } else if (mc.screen instanceof OnlineShopScreen onlineScreen) {
             onlineScreen.onDataUpdated();
+        } else if (mc.screen instanceof RelicBarScreen relicScreen) {
+            relicScreen.refreshFromSync();
+        } else if (mc.screen instanceof BlackMarketScreen bmScreen) {
+            bmScreen.refreshFromSync();
         }
     }
 

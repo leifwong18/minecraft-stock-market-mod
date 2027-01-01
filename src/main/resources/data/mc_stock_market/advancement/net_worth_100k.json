@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "mc_stock_market:daily_newspaper"
+    },
+    "title": {
+      "translate": "advancement.mc_stock_market.net_worth_100k.title"
+    },
+    "description": {
+      "translate": "advancement.mc_stock_market.net_worth_100k.desc"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "unlock": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "parent": "mc_stock_market:relic_collector"
+}

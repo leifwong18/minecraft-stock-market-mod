@@ -128,6 +128,10 @@ public class AncientStockCertificateItem extends Item {
             sp.sendSystemMessage(Component.translatable("msg.mc_stock_market.ancient_cert_opened",
                     chosen.getCode(), shares, String.format("%.1f", valueCr)));
             PacketDistributor.sendToPlayer(sp, new CertificateUnsealPayload(false, chosen.getCode(), shares, valueCr, rarityTier));
+            com.leif.mcstockmarket.events.StockAdvancementHelper.grant(sp, "wax_unseal", 50.0);
+            if (shares >= 26) {
+                com.leif.mcstockmarket.events.StockAdvancementHelper.grant(sp, "legendary_holder", 300.0);
+            }
             ModNetwork.syncToPlayer(sp, false, 0);
         }
 

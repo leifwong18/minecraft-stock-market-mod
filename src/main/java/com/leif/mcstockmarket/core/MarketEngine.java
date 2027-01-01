@@ -98,7 +98,45 @@ public class MarketEngine {
     private StockId coldStock = StockId.VAG;
     private int rotationCyclesRemaining = 8;
 
+    // v1.9.0 World-Level 4-Season Macro Economy Cycle & Daily Newspaper Edition
+    private MacroSeason macroSeason = MacroSeason.RECOVERY;
+    private long macroSeasonStartDay = 0L;
+    private int newspaperEdition = 1;
+
+    public MacroSeason getMacroSeason() { return macroSeason; }
+    public void setMacroSeason(MacroSeason season, long currentDay) {
+        this.macroSeason = season != null ? season : MacroSeason.RECOVERY;
+        this.macroSeasonStartDay = Math.max(0L, currentDay);
+    }
+    public long getMacroSeasonStartDay() { return macroSeasonStartDay; }
+    public void setMacroSeasonStartDay(long day) { this.macroSeasonStartDay = Math.max(0L, day); }
+    public int getNewspaperEdition() { return newspaperEdition; }
+    public void setNewspaperEdition(int edition) { this.newspaperEdition = Math.max(1, edition); }
+
+    /**
+     * Advances the world Macro Season when its duration expires, incrementing the Daily Newspaper edition.
+     * Returns true if the season transitioned to a new season.
+     */
+    public boolean onNewDayMacroCheck(long currentDay) {
+        if (currentDay >= 0) {
+            newspaperEdition = Math.max(newspaperEdition, (int) currentDay + 1);
+        }
+        if (currentDay - macroSeasonStartDay >= macroSeason.getDurationDays()) {
+            macroSeason = macroSeason.next();
+            macroSeasonStartDay = currentDay;
+            return true;
+        }
+        return false;
+    }
+
+    public int getMacroDaysRemaining(long currentDay) {
+        long elapsed = Math.max(0L, currentDay - macroSeasonStartDay);
+        return (int) Math.max(1L, macroSeason.getDurationDays() - elapsed);
+    }
+
     private final Random random;
+
+    public Random getRandom() { return random; }
 
     public MarketEngine() {
         this(new Random());
@@ -440,9 +478,11 @@ public class MarketEngine {
             }
 
             // 2. Dual-Engine Price Components (Allows genuine 200-450+ CR bull rallies while protecting floors)
-            double volMult = state.getRegime().getVolatilityMultiplier();
-            double rNoise = clamp(random.nextGaussian() * 0.016 * volMult, -0.050, 0.050);
-            double rRegime = state.getRegime().getDrift() * 0.85;
+            double macroVol = macroSeason != null ? macroSeason.getVolatilityMultiplier() : 1.0;
+            double macroDrift = macroSeason != null ? macroSeason.getDriftBonus() : 0.0;
+            double volMult = state.getRegime().getVolatilityMultiplier() * macroVol;
+            double rNoise = clamp(random.nextGaussian() * 0.016 * volMult, -0.055, 0.055);
+            double rRegime = state.getRegime().getDrift() * 0.85 + macroDrift;
             double rSecular = 0.0020; // Offsets geometric Brownian drag for realistic equity growth
             double rRotation = (id == hotStock) ? 0.010 : (id == coldStock ? -0.007 : 0.0);
             double rSentiment = 0.095 * Math.tanh(state.getSentiment() / 52.0);

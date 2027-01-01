@@ -391,6 +391,64 @@ public final class ClientMarketData {
         return new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.PAPER, 1);
     }
 
+    public record BmOfferEntry(int slot, String itemId, String nameKey, String descKey,
+                               double price, int maxStock, int soldCount, boolean highTier) {
+        public int remaining() { return Math.max(0, maxStock - soldCount); }
+    }
+
+    public static String macroSeasonId() {
+        String id = latestSnapshot.getString("macro_season");
+        return (id == null || id.isBlank()) ? "recovery" : id;
+    }
+
+    public static int macroDaysLeft() {
+        return Math.max(1, latestSnapshot.contains("macro_days_left") ? latestSnapshot.getInt("macro_days_left") : 3);
+    }
+
+    public static int newspaperEdition() {
+        return Math.max(1, latestSnapshot.contains("newspaper_edition") ? latestSnapshot.getInt("newspaper_edition") : 1);
+    }
+
+    public static String newspaperSpotSell1() { return latestSnapshot.getString("np_spot1"); }
+    public static String newspaperSpotSell2() { return latestSnapshot.getString("np_spot2"); }
+    public static String newspaperSpotBuyback() { return latestSnapshot.getString("np_buyback"); }
+    public static String newspaperRichLeader() { return latestSnapshot.getString("np_leader"); }
+    public static boolean shortSniperActive() { return latestSnapshot.getBoolean("short_sniper"); }
+
+    public static boolean relicSlotEquipped(int slot) {
+        return latestSnapshot.getBoolean("relic_eq_" + slot);
+    }
+
+    public static boolean relicSlotInInventory(int slot) {
+        return latestSnapshot.getBoolean("relic_inv_" + slot);
+    }
+
+    public static int relicSlotDurability(int slot) {
+        return latestSnapshot.getInt("relic_dur_" + slot);
+    }
+
+    public static int relicSlotMaxDurability(int slot) {
+        return latestSnapshot.getInt("relic_max_" + slot);
+    }
+
+    public static int bmEntityId() {
+        if (!latestSnapshot.contains("black_market", Tag.TAG_COMPOUND)) return -1;
+        return latestSnapshot.getCompound("black_market").getInt("entity_id");
+    }
+
+    public static List<BmOfferEntry> bmOffers() {
+        List<BmOfferEntry> res = new ArrayList<>();
+        if (!latestSnapshot.contains("black_market", Tag.TAG_COMPOUND)) return res;
+        ListTag list = latestSnapshot.getCompound("black_market").getList("offers", Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag t = list.getCompound(i);
+            res.add(new BmOfferEntry(
+                    t.getInt("slot"), t.getString("item_id"), t.getString("name_key"), t.getString("desc_key"),
+                    t.getDouble("price"), t.getInt("max"), t.getInt("sold"), t.getBoolean("high_tier")));
+        }
+        return res;
+    }
+
     private static List<CandlePoint> parseCandles(ListTag list) {
         List<CandlePoint> pts = new ArrayList<>();
         for (int i = 0; i < list.size(); i++) {

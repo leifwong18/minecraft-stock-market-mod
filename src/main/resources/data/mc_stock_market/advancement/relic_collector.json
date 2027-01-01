@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "mc_stock_market:golden_abacus"
+    },
+    "title": {
+      "translate": "advancement.mc_stock_market.relic_collector.title"
+    },
+    "description": {
+      "translate": "advancement.mc_stock_market.relic_collector.desc"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "unlock": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "parent": "mc_stock_market:wax_unseal"
+}

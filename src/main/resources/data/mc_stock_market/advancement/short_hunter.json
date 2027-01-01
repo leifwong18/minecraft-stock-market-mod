@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "mc_stock_market:short_sniper_order"
+    },
+    "title": {
+      "translate": "advancement.mc_stock_market.short_hunter.title"
+    },
+    "description": {
+      "translate": "advancement.mc_stock_market.short_hunter.desc"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "unlock": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "parent": "mc_stock_market:first_profit"
+}

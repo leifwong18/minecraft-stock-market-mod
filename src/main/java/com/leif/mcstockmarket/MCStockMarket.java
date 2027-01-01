@@ -82,6 +82,8 @@ public class MCStockMarket {
         NeoForge.EVENT_BUS.addListener(IgsSecurityHandler::onChangeTarget);
         NeoForge.EVENT_BUS.addListener(IgsSecurityHandler::onIncomingDamage);
         NeoForge.EVENT_BUS.addListener(com.leif.mcstockmarket.events.VendingWorldGenHandler::onChunkLoad);
+        NeoForge.EVENT_BUS.addListener(com.leif.mcstockmarket.events.BlackMarketHandler::onEntityJoin);
+        NeoForge.EVENT_BUS.addListener(com.leif.mcstockmarket.events.BlackMarketHandler::onInteract);
 
         // Reset transient static session state when starting/reloading a world
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartingEvent e) -> {

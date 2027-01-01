@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "mc_stock_market:leaked_earnings_draft"
+    },
+    "title": {
+      "translate": "advancement.mc_stock_market.black_market_regular.title"
+    },
+    "description": {
+      "translate": "advancement.mc_stock_market.black_market_regular.desc"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "unlock": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "parent": "mc_stock_market:bundle_saver"
+}

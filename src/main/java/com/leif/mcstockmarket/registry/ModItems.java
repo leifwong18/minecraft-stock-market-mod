@@ -62,4 +62,28 @@ public class ModItems {
 
     public static final DeferredItem<com.leif.mcstockmarket.item.ExpressParcelItem> EXPRESS_PARCEL = ITEMS.register("express_parcel",
             () -> new com.leif.mcstockmarket.item.ExpressParcelItem(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+
+    // v1.9.0 Backpack Daily Newspaper & 4 Black Market Consumables
+    public static final DeferredItem<com.leif.mcstockmarket.item.DailyNewspaperItem> DAILY_NEWSPAPER = ITEMS.register("daily_newspaper",
+            () -> new com.leif.mcstockmarket.item.DailyNewspaperItem(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+
+    public static final DeferredItem<com.leif.mcstockmarket.item.BlackMarketConsumableItem> LEAKED_EARNINGS_DRAFT = ITEMS.register("leaked_earnings_draft",
+            () -> new com.leif.mcstockmarket.item.BlackMarketConsumableItem(
+                    com.leif.mcstockmarket.item.BlackMarketConsumableItem.Kind.LEAKED_EARNINGS_DRAFT,
+                    new Item.Properties().stacksTo(8).rarity(Rarity.RARE)));
+
+    public static final DeferredItem<com.leif.mcstockmarket.item.BlackMarketConsumableItem> PR_AMNESTY_LETTER = ITEMS.register("pr_amnesty_letter",
+            () -> new com.leif.mcstockmarket.item.BlackMarketConsumableItem(
+                    com.leif.mcstockmarket.item.BlackMarketConsumableItem.Kind.PR_AMNESTY_LETTER,
+                    new Item.Properties().stacksTo(8).rarity(Rarity.RARE)));
+
+    public static final DeferredItem<com.leif.mcstockmarket.item.BlackMarketConsumableItem> EXPRESS_AIRDROP_PASS = ITEMS.register("express_airdrop_pass",
+            () -> new com.leif.mcstockmarket.item.BlackMarketConsumableItem(
+                    com.leif.mcstockmarket.item.BlackMarketConsumableItem.Kind.EXPRESS_AIRDROP_PASS,
+                    new Item.Properties().stacksTo(8).rarity(Rarity.RARE)));
+
+    public static final DeferredItem<com.leif.mcstockmarket.item.BlackMarketConsumableItem> SHORT_SNIPER_ORDER = ITEMS.register("short_sniper_order",
+            () -> new com.leif.mcstockmarket.item.BlackMarketConsumableItem(
+                    com.leif.mcstockmarket.item.BlackMarketConsumableItem.Kind.SHORT_SNIPER_ORDER,
+                    new Item.Properties().stacksTo(8).rarity(Rarity.RARE)));
 }

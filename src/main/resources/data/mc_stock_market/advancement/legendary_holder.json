@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "mc_stock_market:distressed_junk_bond"
+    },
+    "title": {
+      "translate": "advancement.mc_stock_market.legendary_holder.title"
+    },
+    "description": {
+      "translate": "advancement.mc_stock_market.legendary_holder.desc"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "unlock": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "parent": "mc_stock_market:wax_unseal"
+}

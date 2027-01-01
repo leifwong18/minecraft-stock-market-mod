@@ -52,6 +52,8 @@ public class StockCommand {
                 .then(Commands.literal("fxui").executes(StockCommand::execOpenFx))
                 .then(Commands.literal("loanui").executes(StockCommand::execOpenLoan))
                 .then(Commands.literal("pos").executes(StockCommand::execOpenPositions))
+                .then(Commands.literal("relics").executes(StockCommand::execOpenRelics))
+                .then(Commands.literal("daily").executes(StockCommand::execOpenNewspaper))
                 .then(Commands.literal("guide").executes(StockCommand::execGuide))
                 .then(Commands.literal("buy")
                         .then(Commands.argument("code", StringArgumentType.word()).suggests(STOCK_SUGGESTIONS)
@@ -163,6 +165,11 @@ public class StockCommand {
                         .then(Commands.literal("deliver")
                                 .then(Commands.argument("target", EntityArgument.player())
                                         .executes(StockCommand::execAdminDeliver)))
+                        .then(Commands.literal("blackmarket")
+                                .executes(StockCommand::execAdminBlackMarket))
+                        .then(Commands.literal("macro")
+                                .then(Commands.argument("season", StringArgumentType.word())
+                                        .executes(StockCommand::execAdminMacro)))
                         .then(Commands.literal("reset").executes(StockCommand::execAdminReset)))
         );
     }
@@ -1009,5 +1016,53 @@ public class StockCommand {
             inv.add(new ItemStack(item, batch));
             remaining -= batch;
         }
+    }
+
+    private static int execOpenRelics(CommandContext<CommandSourceStack> ctx) {
+        if (!(ctx.getSource().getEntity() instanceof ServerPlayer sp)) return 0;
+        com.leif.mcstockmarket.network.ModNetwork.syncToPlayer(sp, true, com.leif.mcstockmarket.network.ModNetwork.TAB_RELIC_BAR);
+        return 1;
+    }
+
+    private static int execOpenNewspaper(CommandContext<CommandSourceStack> ctx) {
+        if (!(ctx.getSource().getEntity() instanceof ServerPlayer sp)) return 0;
+        if (countItem(sp.getInventory(), com.leif.mcstockmarket.registry.ModItems.DAILY_NEWSPAPER.get()) == 0) {
+            ItemStack paper = new ItemStack(com.leif.mcstockmarket.registry.ModItems.DAILY_NEWSPAPER.get(), 1);
+            if (!sp.getInventory().add(paper)) {
+                sp.drop(paper, false);
+            }
+        }
+        com.leif.mcstockmarket.network.ModNetwork.syncToPlayer(sp, true, com.leif.mcstockmarket.network.ModNetwork.TAB_NEWSPAPER);
+        return 1;
+    }
+
+    private static int execAdminBlackMarket(CommandContext<CommandSourceStack> ctx) {
+        net.minecraft.server.level.ServerLevel level = ctx.getSource().getLevel();
+        net.minecraft.world.phys.Vec3 pos = ctx.getSource().getPosition();
+        var trader = com.leif.mcstockmarket.events.BlackMarketHandler.spawnBlackMarketTrader(level, pos);
+        if (trader == null) return 0;
+        ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.blackmarket"), true);
+        return 1;
+    }
+
+    private static int execAdminMacro(CommandContext<CommandSourceStack> ctx) {
+        String raw = StringArgumentType.getString(ctx, "season");
+        com.leif.mcstockmarket.core.MacroSeason season = com.leif.mcstockmarket.core.MacroSeason.byId(raw);
+        MinecraftServer server = ctx.getSource().getServer();
+        StockMarketSavedData data = StockMarketSavedData.get(server);
+        MarketEngine engine = data.getEngine();
+        long curDay = engine.getMarketTick() / MarketEngine.TICKS_PER_DAY;
+        engine.setMacroSeason(season, curDay);
+        data.setDirty();
+        com.leif.mcstockmarket.network.ModNetwork.syncAllOnlinePlayers(server);
+        Component msg = Component.translatable("news.mc_stock_market.macro_shift",
+                Component.translatable(season.getNameTranslationKey()),
+                Component.translatable(season.getDescTranslationKey()));
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            p.sendSystemMessage(msg);
+        }
+        ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.macro",
+                Component.translatable(season.getNameTranslationKey())), true);
+        return 1;
     }
 }

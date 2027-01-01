@@ -204,6 +204,7 @@ public class WorldEventListener {
                     double chance = dsmMajor ? 0.50 : 0.25;
                     if (player.getRandom().nextDouble() < chance) {
                         Block.popResource(player.level(), event.getPos(), new ItemStack(bonusDrop, 1));
+                        StockAdvancementHelper.grant(player, "super_bull_bonus", 100.0);
                     }
                 }
                 if (dsmMajor && player.getRandom().nextDouble() < 0.30) {
@@ -504,6 +505,15 @@ public class WorldEventListener {
 
         StockMarketSavedData data = StockMarketSavedData.get(server);
         MarketEngine engine = data.getEngine();
+        if (DebtEnforcementHandler.isDebtCollector(event.getEntity())) {
+            net.minecraft.world.entity.Entity killer = event.getSource().getEntity();
+            if (IgsSecurityHandler.isIgsGuard(killer) && killer.getPersistentData().hasUUID(IgsSecurityHandler.TAG_OWNER)) {
+                ServerPlayer owner = server.getPlayerList().getPlayer(killer.getPersistentData().getUUID(IgsSecurityHandler.TAG_OWNER));
+                if (owner != null) {
+                    StockAdvancementHelper.grant(owner, "collector_slayer", 200.0);
+                }
+            }
+        }
         EngineConfig cfg = EngineConfig.fromModConfig();
         int online = Math.max(1, server.getPlayerCount());
         double envMult = engine.resolveAdaptiveMode(online, cfg).getEnvMultiplier();
@@ -630,6 +640,15 @@ public class WorldEventListener {
             player.sendSystemMessage(Component.translatable("msg.mc_stock_market.welcome_guide",
                     String.format("%.0f", cfg.startingCr)));
         }
+        if (!acc.hasReceivedNewspaper()) {
+            ItemStack paper = new ItemStack(com.leif.mcstockmarket.registry.ModItems.DAILY_NEWSPAPER.get(), 1);
+            if (!player.getInventory().add(paper)) {
+                player.drop(paper, false);
+            }
+            acc.setReceivedNewspaper(true);
+        }
+        StockAdvancementHelper.grant(player, "bell_ring");
+        StockAdvancementHelper.checkWealthAndRankMilestones(player, engine, acc);
         data.setDirty();
 
         if (!acc.getPendingOfflineSummary().isEmpty() || acc.getLoan().hasDebt()) {

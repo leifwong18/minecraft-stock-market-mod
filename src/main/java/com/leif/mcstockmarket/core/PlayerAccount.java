@@ -344,6 +344,39 @@ public class PlayerAccount {
         return recentSelfSentiment.getOrDefault(id, 0.0);
     }
 
+    public double getTotalNetWorth(Map<StockId, StockState> stocks) {
+        return balance + getPortfolioMarketValue(stocks) - loan.getTotalDebt();
+    }
+
+    public boolean isPenaltyTaxActive(long currentTick) {
+        return penaltyTaxUntilTick > currentTick;
+    }
+
+    // v1.9.0 Black Market buffs, Newspaper & Advancement progress trackers
+    private boolean shortSniperActive;
+    private long lastLeakedEarningsDay = -1L;
+    private long debtCollectorDelayedUntilDay = -1L;
+    private double totalDividendsEarned;
+    private boolean hasVendingBuy;
+    private boolean hasVendingSell;
+    private boolean receivedNewspaper;
+
+    public boolean isShortSniperActive() { return shortSniperActive; }
+    public void setShortSniperActive(boolean shortSniperActive) { this.shortSniperActive = shortSniperActive; }
+    public long getLastLeakedEarningsDay() { return lastLeakedEarningsDay; }
+    public void setLastLeakedEarningsDay(long lastLeakedEarningsDay) { this.lastLeakedEarningsDay = lastLeakedEarningsDay; }
+    public long getDebtCollectorDelayedUntilDay() { return debtCollectorDelayedUntilDay; }
+    public void setDebtCollectorDelayedUntilDay(long day) { this.debtCollectorDelayedUntilDay = day; }
+    public double getTotalDividendsEarned() { return totalDividendsEarned; }
+    public void setTotalDividendsEarned(double totalDividendsEarned) { this.totalDividendsEarned = Math.max(0.0, totalDividendsEarned); }
+    public void addDividendsEarned(double delta) { if (delta > 0) this.totalDividendsEarned += delta; }
+    public boolean hasVendingBuy() { return hasVendingBuy; }
+    public void setHasVendingBuy(boolean hasVendingBuy) { this.hasVendingBuy = hasVendingBuy; }
+    public boolean hasVendingSell() { return hasVendingSell; }
+    public void setHasVendingSell(boolean hasVendingSell) { this.hasVendingSell = hasVendingSell; }
+    public boolean hasReceivedNewspaper() { return receivedNewspaper; }
+    public void setReceivedNewspaper(boolean receivedNewspaper) { this.receivedNewspaper = receivedNewspaper; }
+
     public void resetCycleContributionsAndDecaySelfSentiment() {
         cycleSentimentContribution.clear();
         for (StockId id : StockId.values()) {

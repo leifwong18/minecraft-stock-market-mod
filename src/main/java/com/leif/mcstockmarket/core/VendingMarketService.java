@@ -124,11 +124,13 @@ public class VendingMarketService {
             if (buyback) {
                 double fillRatio = (double) usedStock / Math.max(1, maxStock);
                 double dumpAdj = 1.0 - 0.08 * fillRatio;
-                return Math.max(1.0, round2(baseCr * marketCurve * BUYBACK_RATIO * dumpAdj));
+                double macroMult = engine.getMacroSeason() != null ? engine.getMacroSeason().getVendingBuybackMultiplier() : 1.0;
+                return Math.max(1.0, round2(baseCr * marketCurve * BUYBACK_RATIO * dumpAdj * macroMult));
             } else {
                 double soldRatio = (double) usedStock / Math.max(1, maxStock);
                 double demandMult = 1.0 + 0.12 * soldRatio;
-                return Math.max(1.0, round2(baseCr * marketCurve * demandMult));
+                double macroMult = engine.getMacroSeason() != null ? engine.getMacroSeason().getVendingSellMultiplier() : 1.0;
+                return Math.max(1.0, round2(baseCr * marketCurve * demandMult * macroMult));
             }
         }
     }
@@ -547,8 +549,42 @@ public class VendingMarketService {
         acc.addTradeRecord(new TradeRecord(now, "MAIL-", offer.getLinkedStock().getCode(),
                 offer.getBundleQty(), total / offer.getBundleQty(), total, 0.0));
         engine.injectSystemSentiment(offer.getLinkedStock(), 1.2, false);
+
+        // v1.9.0 Online Shopping -> EEX (End Express / 顺丰) live stock impact: may surge OR drop!
+        double eexDelta = applyOnlineOrderEexImpact(engine, true);
+        if (eexDelta > 0.01) {
+            return FinanceService.ActionResult.ok("msg.mc_stock_market.online.order_ok_eex_up",
+                    offer.getBundleQty(), String.format("%.2f", itemPrice), String.format("%.2f", shipFee));
+        } else if (eexDelta < -0.01) {
+            return FinanceService.ActionResult.ok("msg.mc_stock_market.online.order_ok_eex_down",
+                    offer.getBundleQty(), String.format("%.2f", itemPrice), String.format("%.2f", shipFee));
+        }
         return FinanceService.ActionResult.ok("msg.mc_stock_market.online.order_ok",
                 offer.getBundleQty(), String.format("%.2f", itemPrice), String.format("%.2f", shipFee));
+    }
+
+    /**
+     * Online shopping impacts EEX (End Express / 顺丰) stock probabilistically in EITHER direction:
+     * - Order placed (65% trigger): 70% parcel-volume surge (+4.5..+11.0), 30% warehouse congestion drop (-3.5..-8.5)
+     * - Order refunded (55% trigger): 75% cancellation drag (-3.0..-7.0), 25% cost-cut rebound (+2.0..+4.5)
+     */
+    private double applyOnlineOrderEexImpact(MarketEngine engine, boolean isOrderPlaced) {
+        Random rng = engine.getRandom();
+        if (isOrderPlaced) {
+            if (rng.nextDouble() >= 0.65) return 0.0;
+            double delta = (rng.nextDouble() < 0.70)
+                    ? (4.5 + rng.nextDouble() * 6.5)
+                    : -(3.5 + rng.nextDouble() * 5.0);
+            engine.injectSystemSentiment(StockId.EEX, delta, true);
+            return delta;
+        } else {
+            if (rng.nextDouble() >= 0.55) return 0.0;
+            double delta = (rng.nextDouble() < 0.75)
+                    ? -(3.0 + rng.nextDouble() * 4.0)
+                    : (2.0 + rng.nextDouble() * 2.5);
+            engine.injectSystemSentiment(StockId.EEX, delta, true);
+            return delta;
+        }
     }
 
     public FinanceService.ActionResult refundOnlineOrder(MarketEngine engine, UUID buyerId, String buyerName,
@@ -570,6 +606,7 @@ public class VendingMarketService {
             acc.addTradeRecord(new TradeRecord(engine.getMarketTick(), "RFND+", "MAIL",
                     order.getCount(), refund / order.getCount(), refund, 0.0));
             it.remove();
+            applyOnlineOrderEexImpact(engine, false);
             return FinanceService.ActionResult.ok("msg.mc_stock_market.online.refund_ok",
                     String.format("%.2f", refund));
         }
@@ -619,6 +656,15 @@ public class VendingMarketService {
                 acc.addTradeRecord(new TradeRecord(currentTick, "SHIP+", "RFND",
                         due.size(), shippingRefund, shippingRefund, 0.0));
             }
+        }
+
+        // Delivery completion also moves EEX (End Express) probabilistically up or down
+        Random rng = engine.getRandom();
+        if (rng.nextDouble() < 0.50) {
+            double delDelta = (rng.nextDouble() < 0.65)
+                    ? (3.5 + rng.nextDouble() * 4.5)
+                    : -(3.0 + rng.nextDouble() * 3.5);
+            engine.injectSystemSentiment(StockId.EEX, delDelta, true);
         }
 
         double netPaid = round2(totalItemCr + totalShipCr - shippingRefund);

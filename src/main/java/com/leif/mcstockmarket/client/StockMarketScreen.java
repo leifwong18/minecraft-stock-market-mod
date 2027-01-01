@@ -134,6 +134,16 @@ public class StockMarketScreen extends Screen {
         TraderRank rank = currentRank();
 
         int btnY = chartY + 3;
+        // Top-right header quick buttons: [Relic Bar] & [Daily Newspaper]
+        addRenderableWidget(Button.builder(
+                Component.translatable("gui.mc_stock_market.btn_relic_bar"),
+                b -> { if (this.minecraft != null) this.minecraft.setScreen(new RelicBarScreen()); }
+        ).bounds(winX + winW - 102, winY + 6, 48, 15).build());
+        addRenderableWidget(Button.builder(
+                Component.translatable("gui.mc_stock_market.btn_daily_news"),
+                b -> { if (this.minecraft != null) this.minecraft.setScreen(new DailyNewspaperScreen()); }
+        ).bounds(winX + winW - 52, winY + 6, 46, 15).build());
+
         addRenderableWidget(Button.builder(
                 Component.translatable(candlestickMode ? "gui.mc_stock_market.chart.kline" : "gui.mc_stock_market.chart.line"),
                 b -> {

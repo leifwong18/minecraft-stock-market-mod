@@ -15,6 +15,7 @@ import com.leif.mcstockmarket.core.PlayerAccount;
 import com.leif.mcstockmarket.core.StockId;
 import com.leif.mcstockmarket.core.StockState;
 import com.leif.mcstockmarket.core.TradeRecord;
+import com.leif.mcstockmarket.core.MacroSeason;
 import com.leif.mcstockmarket.core.NewsEventEngine;
 import com.leif.mcstockmarket.core.VendingMarketService;
 import net.minecraft.core.HolderLookup;
@@ -24,8 +25,10 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -33,6 +36,7 @@ import java.util.UUID;
 public class StockMarketSavedData extends SavedData {
     public static final String DATA_NAME = MCStockMarket.MOD_ID + "_state";
     public static final int CURRENT_SCHEMA_VERSION = 1;
+    public static final int RELIC_BAR_SLOTS = 3; // 0=Abacus, 1=Pocket Watch, 2=Hedging Talisman
 
     private static final SavedData.Factory<StockMarketSavedData> FACTORY =
             new SavedData.Factory<>(StockMarketSavedData::new, StockMarketSavedData::load, null);
@@ -40,6 +44,7 @@ public class StockMarketSavedData extends SavedData {
     private final MarketEngine engine = new MarketEngine();
     private final NewsEventEngine newsEngine = new NewsEventEngine();
     private final VendingMarketService vendingMarket = new VendingMarketService();
+    private final Map<UUID, ItemStack[]> relicBars = new HashMap<>();
 
     public StockMarketSavedData() {
     }
@@ -56,6 +61,23 @@ public class StockMarketSavedData extends SavedData {
         return vendingMarket;
     }
 
+    public ItemStack[] getRelicBar(UUID playerId) {
+        return relicBars.computeIfAbsent(playerId, k -> new ItemStack[]{
+                ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY
+        });
+    }
+
+    public ItemStack getRelicSlot(UUID playerId, int slot) {
+        if (playerId == null || slot < 0 || slot >= RELIC_BAR_SLOTS) return ItemStack.EMPTY;
+        return getRelicBar(playerId)[slot];
+    }
+
+    public void setRelicSlot(UUID playerId, int slot, ItemStack stack) {
+        if (playerId == null || slot < 0 || slot >= RELIC_BAR_SLOTS) return;
+        getRelicBar(playerId)[slot] = stack != null ? stack.copy() : ItemStack.EMPTY;
+        setDirty();
+    }
+
     public static StockMarketSavedData get(MinecraftServer server) {
         ServerLevel overworld = server.overworld();
         return overworld.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
@@ -70,6 +92,9 @@ public class StockMarketSavedData extends SavedData {
         tag.putLong("last_processed_day", engine.getLastProcessedDay());
         tag.putLong("last_earnings_day", engine.getLastEarningsDay());
         tag.putString("latest_headline", engine.getLatestHeadline());
+        tag.putString("macro_season", engine.getMacroSeason().getId());
+        tag.putLong("macro_start_day", engine.getMacroSeasonStartDay());
+        tag.putInt("newspaper_edition", engine.getNewspaperEdition());
 
         // Stocks
         CompoundTag stocksTag = new CompoundTag();
@@ -236,6 +261,15 @@ public class StockMarketSavedData extends SavedData {
             }
             at.put("offline_summary", offlineList);
 
+            // v1.9.0 Black Market & Advancement state
+            at.putBoolean("short_sniper", acc.isShortSniperActive());
+            at.putLong("last_leaked_day", acc.getLastLeakedEarningsDay());
+            at.putLong("collector_delay_day", acc.getDebtCollectorDelayedUntilDay());
+            at.putDouble("total_dividends", acc.getTotalDividendsEarned());
+            at.putBoolean("has_vend_buy", acc.hasVendingBuy());
+            at.putBoolean("has_vend_sell", acc.hasVendingSell());
+            at.putBoolean("received_newspaper", acc.hasReceivedNewspaper());
+
             accountsList.add(at);
         }
         tag.put("accounts", accountsList);
@@ -297,6 +331,27 @@ public class StockMarketSavedData extends SavedData {
         vmTag.put("online_orders", onlineList);
         tag.put("vending_market", vmTag);
 
+        // v1.9.0 Dedicated 3-Slot Financial Relic Bars per player
+        ListTag relicList = new ListTag();
+        for (Map.Entry<UUID, ItemStack[]> entry : relicBars.entrySet()) {
+            ItemStack[] bar = entry.getValue();
+            boolean any = false;
+            for (ItemStack st : bar) {
+                if (st != null && !st.isEmpty()) { any = true; break; }
+            }
+            if (!any) continue;
+            CompoundTag rt = new CompoundTag();
+            rt.putUUID("uuid", entry.getKey());
+            for (int s = 0; s < RELIC_BAR_SLOTS; s++) {
+                ItemStack st = bar[s];
+                if (st != null && !st.isEmpty()) {
+                    rt.put("slot_" + s, st.saveOptional(registries));
+                }
+            }
+            relicList.add(rt);
+        }
+        tag.put("relic_bars", relicList);
+
         return tag;
     }
 
@@ -316,6 +371,13 @@ public class StockMarketSavedData extends SavedData {
             engine.setLastProcessedDay(tag.getLong("last_processed_day"));
             engine.setLastEarningsDay(tag.getLong("last_earnings_day"));
             engine.setLatestHeadline(tag.getString("latest_headline"));
+            if (tag.contains("macro_season", Tag.TAG_STRING)) {
+                engine.setMacroSeason(MacroSeason.byId(tag.getString("macro_season")),
+                        tag.getLong("macro_start_day"));
+            }
+            if (tag.contains("newspaper_edition", Tag.TAG_INT)) {
+                engine.setNewspaperEdition(tag.getInt("newspaper_edition"));
+            }
 
             // Stocks
             if (tag.contains("stocks", Tag.TAG_COMPOUND)) {
@@ -479,6 +541,14 @@ public class StockMarketSavedData extends SavedData {
                     acc.addOfflineSummary(offlineList.getString(j));
                 }
 
+                acc.setShortSniperActive(at.getBoolean("short_sniper"));
+                if (at.contains("last_leaked_day")) acc.setLastLeakedEarningsDay(at.getLong("last_leaked_day"));
+                if (at.contains("collector_delay_day")) acc.setDebtCollectorDelayedUntilDay(at.getLong("collector_delay_day"));
+                acc.setTotalDividendsEarned(at.getDouble("total_dividends"));
+                acc.setHasVendingBuy(at.getBoolean("has_vend_buy"));
+                acc.setHasVendingSell(at.getBoolean("has_vend_sell"));
+                acc.setReceivedNewspaper(at.getBoolean("received_newspaper"));
+
                 engine.getAccounts().put(uuid, acc);
             }
 
@@ -545,6 +615,23 @@ public class StockMarketSavedData extends SavedData {
                 }
             }
             data.vendingMarket.ensureDailyRotation(engine.getMarketTick() / MarketEngine.TICKS_PER_DAY);
+
+            // v1.9.0 Dedicated 3-Slot Financial Relic Bars
+            if (tag.contains("relic_bars", Tag.TAG_LIST)) {
+                ListTag relicList = tag.getList("relic_bars", Tag.TAG_COMPOUND);
+                for (int i = 0; i < relicList.size(); i++) {
+                    CompoundTag rt = relicList.getCompound(i);
+                    if (!rt.hasUUID("uuid")) continue;
+                    UUID pid = rt.getUUID("uuid");
+                    ItemStack[] bar = data.getRelicBar(pid);
+                    for (int s = 0; s < RELIC_BAR_SLOTS; s++) {
+                        String key = "slot_" + s;
+                        if (rt.contains(key, Tag.TAG_COMPOUND)) {
+                            bar[s] = ItemStack.parseOptional(registries, rt.getCompound(key));
+                        }
+                    }
+                }
+            }
         } catch (Exception e) {
             MCStockMarket.LOGGER.error("Error loading MC Stock Market SavedData; keeping recovered defaults.", e);
         }

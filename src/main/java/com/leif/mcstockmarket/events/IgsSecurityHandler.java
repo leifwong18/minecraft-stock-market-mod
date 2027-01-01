@@ -49,7 +49,7 @@ public final class IgsSecurityHandler {
     public static final int MAX_GUARDS_PER_PLAYER = 2;
 
     private static final String TAG_IS_IGS = "mc_stock_market_igs_guard";
-    private static final String TAG_OWNER = "mc_stock_market_igs_owner";
+    public static final String TAG_OWNER = "mc_stock_market_igs_owner";
     private static final String TAG_ELITE = "mc_stock_market_igs_elite";
     private static final String TAG_EXPIRE = "mc_stock_market_igs_expire";
 
@@ -185,6 +185,7 @@ public final class IgsSecurityHandler {
         pd.putLong(TAG_EXPIRE, level.getGameTime() + duration);
 
         level.addFreshEntity(golem);
+        StockAdvancementHelper.grant(player, "armed_guard", 50.0);
         level.sendParticles(elite ? ParticleTypes.TOTEM_OF_UNDYING : ParticleTypes.HAPPY_VILLAGER,
                 sx, player.getY() + 1.2, sz, 20, 0.5, 0.6, 0.5, 0.12);
         level.playSound(null, golem.blockPosition(),

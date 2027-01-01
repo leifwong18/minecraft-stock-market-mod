@@ -1,21 +1,40 @@
 package com.leif.mcstockmarket.item;
 
+import com.leif.mcstockmarket.network.ModNetwork;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
 
 import java.util.List;
 
 /**
  * Golden Abacus Relic (durability 45, repairable with Gold Ingots).
- * Holding in offhand or hotbar reduces stock & FX trading fees/taxes by 30% (1 durability per completed trade).
+ * Works passively from ANY backpack slot OR the dedicated 3-Slot Financial Relic Bar (-30% trade fees/taxes).
+ * Right-click equips straight into the Financial Relic Bar!
  */
 public class GoldenAbacusItem extends Item {
     public GoldenAbacusItem(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (!level.isClientSide() && player instanceof ServerPlayer sp) {
+            if (RelicHelper.equipFromHand(sp, hand)) {
+                ModNetwork.syncToPlayer(sp, false, 0);
+                return InteractionResultHolder.sidedSuccess(sp.getItemInHand(hand), false);
+            }
+        }
+        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
     }
 
     @Override

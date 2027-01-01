@@ -31,6 +31,11 @@ public class ModCreativeTabs {
                         output.accept(ModItems.INSIDER_POCKET_WATCH.get());
                         output.accept(ModItems.HEDGING_TALISMAN.get());
                         output.accept(ModItems.IGS_SECURITY_CONTRACT.get());
+                        output.accept(ModItems.DAILY_NEWSPAPER.get());
+                        output.accept(ModItems.LEAKED_EARNINGS_DRAFT.get());
+                        output.accept(ModItems.PR_AMNESTY_LETTER.get());
+                        output.accept(ModItems.EXPRESS_AIRDROP_PASS.get());
+                        output.accept(ModItems.SHORT_SNIPER_ORDER.get());
                     })
                     .build());
 }

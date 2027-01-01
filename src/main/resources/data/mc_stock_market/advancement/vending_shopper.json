@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "mc_stock_market:cr_vending_machine"
+    },
+    "title": {
+      "translate": "advancement.mc_stock_market.vending_shopper.title"
+    },
+    "description": {
+      "translate": "advancement.mc_stock_market.vending_shopper.desc"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "unlock": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "parent": "mc_stock_market:bell_ring"
+}

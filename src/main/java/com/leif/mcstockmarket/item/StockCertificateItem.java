@@ -129,6 +129,7 @@ public class StockCertificateItem extends Item {
             if (res.success()) {
                 stack.shrink(1);
                 sp.inventoryMenu.broadcastChanges();
+                com.leif.mcstockmarket.events.StockAdvancementHelper.grant(sp, "paper_wealth", 60.0);
                 data.setDirty();
                 sp.level().playSound(null, sp.blockPosition(),
                         SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.3f);
