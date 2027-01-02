@@ -3,7 +3,7 @@
 **Dynamic Stock Market & Financial Ecosystem for Minecraft `1.21.1` (NeoForge) · by Leif Wong**
 
 > **Version**: `v2.0.0` · **Loader**: NeoForge `21.1+` · **Java**: `21` · **License**: MIT  
-> **Languages**: [English](#english) · [粵語 (繁體中文-香港)](#粵語-繁體中文-香港) · [繁體中文 (台灣)](#繁體中文-台灣)
+> **Languages**: [English](#english) · [粵語](#粵語) · [繁體中文](#繁體中文)
 
 ---
 
@@ -246,7 +246,7 @@ Gap = clamp(0.08 × (E_actual - E_expected) / max(50, |E_expected| + 50), -0.12,
 
 ### 7. Languages, Commands, Test Campus Map & Building from Source
 
-- **4 Built-in Localized Languages (843 keys, 100% parity)**: `en_us` (English), `zh_cn` (Simplified Chinese), `zh_tw` (Traditional Chinese - Taiwan), and `zh_hk` (Traditional Chinese - Hong Kong / Authentic Cantonese), plus **22 Advancements**.
+- **4 Built-in Localized Languages (843 keys, 100% parity)**: `en_us` (English), `zh_cn` (Simplified Chinese), `zh_tw` (Traditional Chinese), and `zh_hk` (Cantonese), plus **22 Advancements**.
 - **Player Commands**: `/stock list` · `/stock my` · `/stock rank` · `/stock fx` · `/stock fxui` · `/stock loanui` · `/stock pos` · `/stock board` · `/stock relics` · `/stock daily` · `/stock guide` · `/stock buy|sell|short|cover` · `/stock order` · `/stock loan` · `/stock deposit|withdraw` · `/stock cert`
 - **Admin Commands**: `/stock admin open|close` · `/stock admin board <CODE>` · `/stock admin setdirector <player> <CODE>` · `/stock admin step <N>` · `/stock admin setprice|sentiment|limit|news|st|breaker|earnings|macro|vendrefresh|deliver|blackmarket|fx|debt|give|rank|reset`
 - **Official Showcase World**: Download `MC_Stock_Market_TestCampus_v2.0.0.zip` — a neat, orderly 7-zone test campus (`doDaylightCycle = true`) demonstrating every single v1.0–v2.0.0 feature including live Redstone Sensor circuits, Board/Options desk, 1×2 Vending, Black Market, IGS Security arena, and the Experimental Showcase pedestals.
@@ -257,7 +257,7 @@ Gap = clamp(0.08 × (E_actual - E_expected) / max(50, |E_expected| + 50), -0.12,
 
 ---
 
-## 粵語 (繁體中文-香港)
+## 粵語
 
 **MC Stock Market**（作者：**Leif Wong**）係專為 **Minecraft `1.21.1`（NeoForge）** 打造嘅完整動態金融生態模組。佢喺原版生存世界起咗成個用 **CR（信用點）** 運作嘅真實金融體系：同 MC 主世界日夜同步嘅日 K 線證券交易所（日頭開市、夜晚收市、瞓覺過夜即刻響早市開市鐘兼出裂口）、6 大行業上市企業同 MC-600 指數基金、兩級大股東同董事會投票、短期二元期權、股市紅石感應器、央行外匯 AMM 流動性池、商業銀行借貸同收數安保、全生存物品註冊表動態售賣機同手提網購速遞、半夜黑市暗盤、遺跡蠟封股權證、2D `6×4` 牆身 OLED 大芒、獨立證券經紀同 22 項金融成就——你平時掘礦、起屋、種田、釀藥、附魔、打怪、網購定買黑市貨都會按機率郁動個市，持股特權同宏觀週期亦會實打實反哺原版生存！
 
@@ -496,7 +496,7 @@ Gap = clamp(0.08 × (E_actual - E_expected) / max(50, |E_expected| + 50), -0.12,
 
 ### 七、多語言支援、指令大全、體驗地圖同安裝編譯（粵語）
 
-- **四套原生本地化語言（共 843 條 100% 對齊）**：`zh_cn`（简体中文）· `zh_tw`（繁體中文-台灣）· `zh_hk`（繁體中文-香港 / 地道粵語，喺遊戲語言揀「繁體中文 (香港特別行政區)」即刻玩到！）· `en_us`（English），內置 **22 項原版進度成就**。
+- **四套原生本地化語言（共 843 條 100% 對齊）**：`zh_cn`（简体中文）· `zh_tw`（繁體中文）· `zh_hk`（粵語）· `en_us`（English），內置 **22 項原版進度成就**。
 - **玩家指令**：`/stock list` · `/stock my` · `/stock rank` · `/stock fx` · `/stock fxui` · `/stock loanui` · `/stock pos` · `/stock board` · `/stock relics` · `/stock daily` · `/stock guide` · `/stock buy|sell|short|cover` · `/stock order` · `/stock loan` · `/stock deposit|withdraw` · `/stock cert`
 - **管理員指令**：`/stock admin open|close` · `/stock admin board <代碼>` · `/stock admin setdirector <玩家> <代碼>` · `/stock admin step <N>` · `/stock admin setprice|sentiment|limit|news|st|breaker|earnings|macro|vendrefresh|deliver|blackmarket|fx|debt|give|rank|reset`
 - **官方全功能體驗地圖**：配套極簡整齊 7 分區實機存檔 `MC_Stock_Market_TestCampus_v2.0.0.zip`（自然日夜循環、齊晒紅石感應器電路、董事會/期權、1×2 售賣機、黑市、收數保鑣對戰區同試運行金牛雕像）。
@@ -507,7 +507,7 @@ Gap = clamp(0.08 × (E_actual - E_expected) / max(50, |E_expected| + 50), -0.12,
 
 ---
 
-## 繁體中文 (台灣)
+## 繁體中文
 
 **MC Stock Market**（作者：**Leif Wong**）是一款為 **Minecraft `1.21.1`（NeoForge）** 打造的完整動態金融生態模組。它在原版生存世界中建構了由 **CR（信用點）** 驅動的真實金融社會：同步 MC 主世界日夜的日 K 線證券交易所（白天開盤、夜間休市、睡覺觸發早盤跳空）、6 大產業上市企業與 MC-600 指數基金、兩級大股東與董事會投票表決、短期二元選擇權、股市紅石感測器、央行外匯 AMM 流動性池、商業銀行借貸與催收安保、全生存物品註冊表動態售貨機與手持網購快遞、午夜黑市暗盤、遺跡蠟封股權證、2D `6×4` 牆面 OLED 大螢幕、獨立證券經紀人與 22 項金融進度——玩家日常的挖礦、建造、農牧、釀造、附魔、打怪、網購與黑市交易都會依機率牽動行情，而持股特權與宏觀週期也會深度反哺原版生存。
 
@@ -746,7 +746,7 @@ Gap = clamp(0.08 × (E_actual - E_expected) / max(50, |E_expected| + 50), -0.12,
 
 ### 七、多語言支援、指令大全、體驗地圖與安裝建置（繁中）
 
-- **四套原生在地化語言（共 843 條 100% 鍵位對齊）**：`zh_cn`（简体中文）· `zh_tw`（繁體中文-台灣）· `zh_hk`（繁體中文-香港 / 道地粵語）· `en_us`（English），並內建 **22 項原版進度成就**。
+- **四套原生在地化語言（共 843 條 100% 鍵位對齊）**：`zh_cn`（简体中文）· `zh_tw`（繁體中文）· `zh_hk`（粵語）· `en_us`（English），並內建 **22 項原版進度成就**。
 - **玩家指令**：`/stock list` · `/stock my` · `/stock rank` · `/stock fx` · `/stock fxui` · `/stock loanui` · `/stock pos` · `/stock board` · `/stock relics` · `/stock daily` · `/stock guide` · `/stock buy|sell|short|cover` · `/stock order` · `/stock loan` · `/stock deposit|withdraw` · `/stock cert`
 - **管理員指令**：`/stock admin open|close` · `/stock admin board <代碼>` · `/stock admin setdirector <玩家> <代碼>` · `/stock admin step <N>` · `/stock admin setprice|sentiment|limit|news|st|breaker|earnings|macro|vendrefresh|deliver|blackmarket|fx|debt|give|rank|reset`
 - **官方全功能體驗地圖**：配套提供極簡整齊 7 分區實機存檔 `MC_Stock_Market_TestCampus_v2.0.0.zip`（自然晝夜循環、涵蓋紅石感測器電路、董事會/選擇權、1×2 售貨機、黑市、催收安保圍欄與試運行雕像展示區）。
