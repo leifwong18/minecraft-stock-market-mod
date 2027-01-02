@@ -3,6 +3,7 @@ package com.leif.mcstockmarket.events;
 import com.leif.mcstockmarket.core.EngineConfig;
 import com.leif.mcstockmarket.core.MarketEngine;
 import com.leif.mcstockmarket.core.PlayerAccount;
+import com.leif.mcstockmarket.core.StockId;
 import com.leif.mcstockmarket.core.TradeRecord;
 import com.leif.mcstockmarket.data.StockMarketSavedData;
 import com.leif.mcstockmarket.item.AncientStockCertificateItem;
@@ -229,8 +230,72 @@ public final class BlackMarketHandler {
         player.inventoryMenu.broadcastChanges();
         player.level().playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.8f, 1.25f);
         StockAdvancementHelper.grant(player, "black_market_regular");
+        applyBlackMarketPurchaseImpact(player, engine, chosen.itemId(), cfg);
+        data.setDirty();
         ModNetwork.sendFeedback(player, Component.translatable("msg.mc_stock_market.bm.buy_ok",
                 itemName, String.format("%.2f", chosen.priceCr())), true);
         ModNetwork.syncToPlayerWithBlackMarket(player, trader, false);
+    }
+
+    /**
+     * v2.0.0 Black Market Shopping -> Stock Market Coupling:
+     * Probabilistic, bidirectional, and bounded by player AdaptiveMode caps (routes to overnight gap if bought at night!).
+     */
+    public static double applyBlackMarketPurchaseImpact(ServerPlayer player, MarketEngine engine,
+                                                        String itemId, EngineConfig cfg) {
+        if (player == null || player.getServer() == null || engine == null || itemId == null) return 0.0;
+        var rng = engine.getRandom();
+        int online = Math.max(1, player.getServer().getPlayerCount());
+        StockId target;
+        double chance;
+        double upProb;
+        double minMag;
+        double maxMag;
+        boolean etfWide = false;
+
+        switch (itemId) {
+            case "mc_stock_market:leaked_earnings_draft" -> {
+                var inds = StockId.individualStocks();
+                target = inds.get(rng.nextInt(inds.size()));
+                chance = 0.65; upProb = 0.50; minMag = 16.0; maxMag = 28.0;
+            }
+            case "mc_stock_market:pr_amnesty_letter" -> {
+                target = StockId.ETF;
+                etfWide = true;
+                chance = 0.60; upProb = 0.35; minMag = 12.0; maxMag = 22.0;
+            }
+            case "mc_stock_market:express_airdrop_pass" -> {
+                target = StockId.EEX;
+                chance = 0.70; upProb = 0.60; minMag = 14.0; maxMag = 26.0;
+            }
+            case "mc_stock_market:short_sniper_order" -> {
+                target = engine.getHotStock();
+                chance = 0.75; upProb = 0.25; minMag = 18.0; maxMag = 30.0;
+            }
+            default -> {
+                var inds = StockId.individualStocks();
+                target = inds.get(rng.nextInt(inds.size()));
+                chance = 0.55; upProb = 0.70; minMag = 10.0; maxMag = 20.0;
+            }
+        }
+
+        if (rng.nextDouble() >= chance) return 0.0;
+        double mag = minMag + rng.nextDouble() * (maxMag - minMag);
+        double signed = rng.nextDouble() < upProb ? mag : -mag;
+
+        double totalApplied = 0.0;
+        if (etfWide) {
+            for (StockId id : StockId.individualStocks()) {
+                totalApplied += engine.injectPlayerSentiment(player.getUUID(), player.getName().getString(),
+                        id, signed * 0.45, online, cfg);
+            }
+            WorldEventListener.checkSystemFlash(player.getServer(), engine, StockId.DSM, "news.mc_stock_market.event.black_market_ripple");
+        } else {
+            totalApplied = engine.injectPlayerSentiment(player.getUUID(), player.getName().getString(),
+                    target, signed, online, cfg);
+            WorldEventListener.showActionBarLink(player, engine, target, totalApplied);
+            WorldEventListener.checkSystemFlash(player.getServer(), engine, target, "news.mc_stock_market.event.black_market_ripple");
+        }
+        return totalApplied;
     }
 }

@@ -15,4 +15,10 @@ public class ModBlockEntities {
             BLOCK_ENTITIES.register("stock_led_board", () ->
                     BlockEntityType.Builder.of(StockLedBoardBlockEntity::new, ModBlocks.STOCK_LED_BOARD.get())
                             .build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.leif.mcstockmarket.block.StockRedstoneSensorBlockEntity>> STOCK_REDSTONE_SENSOR =
+            BLOCK_ENTITIES.register("stock_redstone_sensor", () ->
+                    BlockEntityType.Builder.of(com.leif.mcstockmarket.block.StockRedstoneSensorBlockEntity::new,
+                                    ModBlocks.STOCK_REDSTONE_SENSOR.get())
+                            .build(null));
 }

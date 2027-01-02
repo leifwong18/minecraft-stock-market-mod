@@ -20,6 +20,7 @@ public class ModCreativeTabs {
                         output.accept(ModItems.STOCK_PHONE.get());
                         output.accept(ModItems.STOCK_TERMINAL.get());
                         output.accept(ModItems.STOCK_LED_BOARD.get());
+                        output.accept(ModItems.STOCK_REDSTONE_SENSOR.get());
                         output.accept(ModItems.CR_VENDING_MACHINE.get());
                         output.accept(ModItems.ONLINE_SHOP_TERMINAL.get());
                         output.accept(ModItems.STOCK_CERTIFICATE.get());
@@ -36,6 +37,10 @@ public class ModCreativeTabs {
                         output.accept(ModItems.PR_AMNESTY_LETTER.get());
                         output.accept(ModItems.EXPRESS_AIRDROP_PASS.get());
                         output.accept(ModItems.SHORT_SNIPER_ORDER.get());
+                        if (com.leif.mcstockmarket.experimental.showcase.ModShowcaseExperimental.isEnabled()) {
+                            output.accept(com.leif.mcstockmarket.experimental.showcase.ModShowcaseExperimental.WALL_STREET_BULL_STATUE_ITEM.get());
+                            output.accept(com.leif.mcstockmarket.experimental.showcase.ModShowcaseExperimental.PROFIT_CURVE_FRAME_ITEM.get());
+                        }
                     })
                     .build());
 }

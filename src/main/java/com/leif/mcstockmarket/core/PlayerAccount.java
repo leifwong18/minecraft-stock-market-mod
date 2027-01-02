@@ -27,9 +27,16 @@ public class PlayerAccount {
     private final List<LimitOrder> orders = new ArrayList<>();
     private final List<LeveragedPosition> leveragedPositions = new ArrayList<>();
     private final List<FxPosition> fxPositions = new ArrayList<>();
+    private final List<OptionContract> optionContracts = new ArrayList<>();
     private final LoanState loan = new LoanState();
     private final Deque<TradeRecord> recentTrades = new ArrayDeque<>();
     private final List<String> pendingOfflineSummary = new ArrayList<>();
+    private final Deque<Double> netWorthHistory = new ArrayDeque<>();
+
+    // v2.0.0 Anti-exploit daily caps & debounce trackers
+    private double dailyBkcSubsidyCr = 0.0;
+    private double dailyMobBountyCr = 0.0;
+    private long lastOnlineRefundShockTick = -1000L;
 
     // Transient per-cycle & 60s rolling anti-exploit tracking
     private final Map<StockId, Double> cycleSentimentContribution = new EnumMap<>(StockId.class);
@@ -45,6 +52,7 @@ public class PlayerAccount {
         this.penaltyTaxUntilTick = 0L;
         this.lastDailyResetDay = 0L;
         this.lastBrokerTipCycle = -1;
+        this.netWorthHistory.addLast(this.balance);
         for (StockId id : StockId.values()) {
             holdings.put(id, new ArrayList<>());
             dailySupplyDeliveries.put(id, 0);
@@ -144,6 +152,8 @@ public class PlayerAccount {
             for (StockId id : StockId.values()) {
                 dailySupplyDeliveries.put(id, 0);
             }
+            dailyBkcSubsidyCr = 0.0;
+            dailyMobBountyCr = 0.0;
             lastDailyResetDay = currentDay;
         }
     }
@@ -208,6 +218,11 @@ public class PlayerAccount {
 
     public List<HoldingLot> getLots(StockId stockId) {
         return holdings.computeIfAbsent(stockId, k -> new ArrayList<>());
+    }
+
+    public void addShareLot(StockId stockId, int shares, double unitCost, long unlockTick) {
+        if (stockId == null || shares <= 0) return;
+        getLots(stockId).add(new HoldingLot(shares, unitCost, unlockTick, unlockTick));
     }
 
     public int getTotalShares(StockId stockId) {
@@ -283,11 +298,37 @@ public class PlayerAccount {
     }
 
     public boolean isMajorShareholder(StockId stockId, double currentPrice, long currentTick) {
+        return isMajorShareholder(stockId, currentPrice, currentTick, EngineConfig.defaults());
+    }
+
+    /**
+     * Tier 1 Major Shareholder (v2.0.0 strict AND anti-penny-stock gate):
+     * Must hold >= majorMinShares (default 100) AND position value >= majorMinValueCr (default 15,000 CR)
+     * with no overdue loan.
+     */
+    public boolean isMajorShareholder(StockId stockId, double currentPrice, long currentTick, EngineConfig cfg) {
         if (loan.isOverdue(currentTick)) {
             return false;
         }
+        int minShares = cfg != null ? cfg.majorMinShares : 100;
+        double minVal = cfg != null ? cfg.majorMinValueCr : 15_000.0;
         int unlocked = getUnlockedShares(stockId, currentTick);
-        return unlocked >= 20 || (unlocked * currentPrice) >= 2000.0;
+        return unlocked >= minShares && (unlocked * currentPrice) + 1e-6 >= minVal;
+    }
+
+    /**
+     * Tier 2 Board Director (v2.0.0 strict AND gate):
+     * Must hold >= boardDirectorMinShares (default 300) AND position value >= boardDirectorMinValueCr (default 50,000 CR)
+     * with no overdue loan. Unlocks Shareholder Board Voting & Super Bull ultimate perks!
+     */
+    public boolean isBoardDirector(StockId stockId, double currentPrice, long currentTick, EngineConfig cfg) {
+        if (stockId == null || stockId.isIndexFund() || loan.isOverdue(currentTick)) {
+            return false;
+        }
+        int minShares = cfg != null ? cfg.boardDirectorMinShares : 300;
+        double minVal = cfg != null ? cfg.boardDirectorMinValueCr : 50_000.0;
+        int unlocked = getUnlockedShares(stockId, currentTick);
+        return unlocked >= minShares && (unlocked * currentPrice) + 1e-6 >= minVal;
     }
 
     public List<LimitOrder> getOrders() {
@@ -301,6 +342,43 @@ public class PlayerAccount {
     public List<FxPosition> getFxPositions() {
         return fxPositions;
     }
+
+    public List<OptionContract> getOptionContracts() {
+        return optionContracts;
+    }
+
+    public Deque<Double> getNetWorthHistory() {
+        return netWorthHistory;
+    }
+
+    public void recordNetWorthSample(double netWorth) {
+        if (!Double.isFinite(netWorth)) return;
+        netWorthHistory.addLast(Math.round(netWorth * 100.0) / 100.0);
+        while (netWorthHistory.size() > 24) {
+            netWorthHistory.removeFirst();
+        }
+    }
+
+    public double getDailyBkcSubsidyCr() { return dailyBkcSubsidyCr; }
+    public void setDailyBkcSubsidyCr(double v) { this.dailyBkcSubsidyCr = Math.max(0.0, v); }
+    public double tryAddDailyBkcSubsidy(double amount, double dailyCap) {
+        if (amount <= 0.0 || dailyBkcSubsidyCr >= dailyCap) return 0.0;
+        double grant = Math.min(amount, dailyCap - dailyBkcSubsidyCr);
+        dailyBkcSubsidyCr += grant;
+        return grant;
+    }
+
+    public double getDailyMobBountyCr() { return dailyMobBountyCr; }
+    public void setDailyMobBountyCr(double v) { this.dailyMobBountyCr = Math.max(0.0, v); }
+    public double tryAddDailyMobBounty(double amount, double dailyCap) {
+        if (amount <= 0.0 || dailyMobBountyCr >= dailyCap) return 0.0;
+        double grant = Math.min(amount, dailyCap - dailyMobBountyCr);
+        dailyMobBountyCr += grant;
+        return grant;
+    }
+
+    public long getLastOnlineRefundShockTick() { return lastOnlineRefundShockTick; }
+    public void setLastOnlineRefundShockTick(long tick) { this.lastOnlineRefundShockTick = tick; }
 
     public LoanState getLoan() {
         return loan;

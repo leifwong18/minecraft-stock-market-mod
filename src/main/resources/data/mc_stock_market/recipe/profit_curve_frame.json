@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "GGG",
+    "GPG",
+    "GGG"
+  ],
+  "key": {
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "P": {
+      "item": "minecraft:painting"
+    }
+  },
+  "result": {
+    "id": "mc_stock_market:profit_curve_frame",
+    "count": 1
+  }
+}

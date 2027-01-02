@@ -31,6 +31,9 @@ public class ModItems {
     public static final DeferredItem<BlockItem> CR_VENDING_MACHINE = ITEMS.register("cr_vending_machine",
             () -> new BlockItem(ModBlocks.CR_VENDING_MACHINE.get(), new Item.Properties()));
 
+    public static final DeferredItem<BlockItem> STOCK_REDSTONE_SENSOR = ITEMS.register("stock_redstone_sensor",
+            () -> new BlockItem(ModBlocks.STOCK_REDSTONE_SENSOR.get(), new Item.Properties()));
+
     public static final DeferredItem<StockCertificateItem> STOCK_CERTIFICATE = ITEMS.register("stock_certificate",
             () -> new StockCertificateItem(new Item.Properties().stacksTo(16)));
 

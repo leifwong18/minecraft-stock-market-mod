@@ -36,4 +36,12 @@ public class ModBlocks {
                     .sound(SoundType.METAL)
                     .requiresCorrectToolForDrops()
                     .lightLevel(state -> 7)));
+
+    public static final DeferredBlock<com.leif.mcstockmarket.block.StockRedstoneSensorBlock> STOCK_REDSTONE_SENSOR = BLOCKS.register("stock_redstone_sensor",
+            () -> new com.leif.mcstockmarket.block.StockRedstoneSensorBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_RED)
+                    .strength(2.5f, 5.0f)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()
+                    .lightLevel(state -> state.getValue(com.leif.mcstockmarket.block.StockRedstoneSensorBlock.POWERED) ? 7 : 0)));
 }

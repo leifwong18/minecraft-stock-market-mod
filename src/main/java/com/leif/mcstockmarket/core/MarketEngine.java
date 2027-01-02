@@ -103,6 +103,46 @@ public class MarketEngine {
     private long macroSeasonStartDay = 0L;
     private int newspaperEdition = 1;
 
+    // v2.0.0 Realistic Minecraft Trading Day & Night Market Closure (06:00-19:00 open, 19:00-06:00 closed)
+    public static final long MARKET_OPEN_TIME = 0L;
+    public static final long MARKET_CLOSE_TIME = 13_000L;
+    public static final int INTRADAY_BREAKER_TICKS = 1200; // 60 seconds intraday pause
+
+    private boolean marketOpen = true;
+    private long currentWorldDayTime = 0L;
+    private int tradingDayCount = 1;
+    private int circuitBreakerRemainingTicks = 0;
+    private boolean circuitBreakerTriggeredToday = false;
+
+    // v2.0.0 Board of Directors active proposals
+    private final List<BoardProposal> activeProposals = new ArrayList<>();
+    private long lastBoardProposalDay = 0L;
+
+    public boolean isMarketOpen() { return marketOpen; }
+    public void setMarketOpen(boolean open) { this.marketOpen = open; }
+    public boolean isTradingHaltedForNight(EngineConfig cfg) {
+        return cfg != null && cfg.enableNightMarketClose && !marketOpen;
+    }
+    public long getCurrentWorldDayTime() { return currentWorldDayTime; }
+    public void setCurrentWorldDayTime(long dayTime) { this.currentWorldDayTime = Math.floorMod(dayTime, TICKS_PER_DAY); }
+    public int getTradingDayCount() { return tradingDayCount; }
+    public void setTradingDayCount(int count) { this.tradingDayCount = Math.max(1, count); }
+    public int getCircuitBreakerRemainingTicks() { return circuitBreakerRemainingTicks; }
+    public void setCircuitBreakerRemainingTicks(int ticks) { this.circuitBreakerRemainingTicks = Math.max(0, ticks); }
+    public boolean isCircuitBreakerTriggeredToday() { return circuitBreakerTriggeredToday; }
+    public void setCircuitBreakerTriggeredToday(boolean triggered) { this.circuitBreakerTriggeredToday = triggered; }
+    public List<BoardProposal> getActiveProposals() { return activeProposals; }
+    public long getLastBoardProposalDay() { return lastBoardProposalDay; }
+    public void setLastBoardProposalDay(long day) { this.lastBoardProposalDay = Math.max(0L, day); }
+
+    public long getTicksUntilNextMarketTransition() {
+        long dt = Math.floorMod(currentWorldDayTime, TICKS_PER_DAY);
+        if (marketOpen) {
+            return dt < MARKET_CLOSE_TIME ? (MARKET_CLOSE_TIME - dt) : 0L;
+        }
+        return dt >= MARKET_CLOSE_TIME ? (TICKS_PER_DAY - dt) : (MARKET_OPEN_TIME - dt);
+    }
+
     public MacroSeason getMacroSeason() { return macroSeason; }
     public void setMacroSeason(MacroSeason season, long currentDay) {
         this.macroSeason = season != null ? season : MacroSeason.RECOVERY;
@@ -295,7 +335,7 @@ public class MarketEngine {
     }
 
     public boolean isCircuitBreakerActive() {
-        return circuitBreakerRemainingCycles > 0;
+        return circuitBreakerRemainingCycles > 0 || circuitBreakerRemainingTicks > 0;
     }
 
     public long getLastProcessedDay() {
@@ -370,56 +410,296 @@ public class MarketEngine {
 
         account.addCycleSentimentContribution(stockId, actualDelta);
         StockState state = stocks.get(stockId);
-        state.addSentiment(actualDelta);
-        state.addWeeklyEventScore(actualDelta);
+        double effectiveDelta = actualDelta;
+        if (effectiveDelta < 0.0 && state.getBoardDefenseDays() > 0) {
+            effectiveDelta *= 0.5;
+        }
+        if (isTradingHaltedForNight(cfg)) {
+            state.addOvernightSentiment(effectiveDelta);
+        } else {
+            state.addSentiment(effectiveDelta);
+        }
+        state.addWeeklyEventScore(effectiveDelta);
         totalCycleSentimentMagnitude.put(stockId,
-                totalCycleSentimentMagnitude.getOrDefault(stockId, 0.0) + Math.abs(actualDelta));
-        return actualDelta;
+                totalCycleSentimentMagnitude.getOrDefault(stockId, 0.0) + Math.abs(effectiveDelta));
+        return effectiveDelta;
     }
 
     /**
      * Injects system/world/AI/external-mod sentiment without per-player capping.
+     * During night closure, automatically accumulates into overnightSentiment for next dawn's Opening Gap!
      */
     public void injectSystemSentiment(StockId stockId, double delta, boolean countTowardEarnings) {
         if (stockId.isIndexFund() || !Double.isFinite(delta) || delta == 0.0) {
             return;
         }
         StockState state = stocks.get(stockId);
-        state.addSentiment(delta);
+        double eff = (delta < 0.0 && state.getBoardDefenseDays() > 0) ? (delta * 0.5) : delta;
+        if (!marketOpen) {
+            state.addOvernightSentiment(eff);
+        } else {
+            state.addSentiment(eff);
+        }
         if (countTowardEarnings) {
-            state.addWeeklyEventScore(delta);
+            state.addWeeklyEventScore(eff);
         }
         totalCycleSentimentMagnitude.put(stockId,
-                totalCycleSentimentMagnitude.getOrDefault(stockId, 0.0) + Math.abs(delta));
+                totalCycleSentimentMagnitude.getOrDefault(stockId, 0.0) + Math.abs(eff));
     }
 
     /**
-     * 2-second real-time live micro-tick: smoothly breathes live prices and updates the active rightmost K-line
-     * candle without chaotic jumping!
+     * v2.0.0 Morning Market Open (06:00 / dayTime == 0 or after sleeping through the night):
+     * - Discharges accumulated overnightSentiment into an authentic Opening Gap (+-6% max)
+     * - Opens a brand-new Daily OHLC K-line candle for every stock and ETF
+     * - Records daily net worth snapshots for all accounts (for Profit Curve Frame)
      */
-    public void stepMicroTick(EngineConfig cfg) {
-        if (circuitBreakerRemainingCycles > 0) {
-            return;
+    public record DayOpenReport(int tradingDay, StockId biggestGapStock, double biggestGapPct, double etfOpenPrice) {}
+
+    public DayOpenReport openTradingDay(EngineConfig cfg) {
+        this.marketOpen = true;
+        this.tradingDayCount++;
+        this.cycleCount++;
+        this.circuitBreakerTriggeredToday = false;
+        this.circuitBreakerRemainingTicks = 0;
+        this.circuitBreakerRemainingCycles = 0;
+
+        // Rotate hot/cold sector every 2 trading days
+        rotationCyclesRemaining--;
+        if (rotationCyclesRemaining <= 0) {
+            rollSectorRotation();
+            rotationCyclesRemaining = 2;
         }
+
+        StockId topGapStock = StockId.DSM;
+        double topGapAbs = -1.0;
+        double topGapPct = 0.0;
         double etfSum = 0.0;
+
+        for (StockId id : StockId.individualStocks()) {
+            StockState state = stocks.get(id);
+            double prevClose = state.getPrice();
+            state.setPrevPrice(prevClose);
+
+            // Regime shifts every 2-4 trading days for smooth multi-day bull/bear waves
+            int rem = state.getRegimeCyclesRemaining() - 1;
+            if (rem <= 0) {
+                state.setRegime(MarketRegime.pickRandom(random));
+                state.setRegimeCyclesRemaining(2 + random.nextInt(3));
+            } else {
+                state.setRegimeCyclesRemaining(rem);
+            }
+
+            double overnight = state.getOvernightSentiment();
+            state.setOvernightSentiment(0.0);
+            double gapNoise = clamp(random.nextGaussian() * 0.008, -0.02, 0.02);
+            double gapSent = 0.06 * Math.tanh(overnight / 45.0);
+            double limit = state.isStStatus() ? cfg.stLimitPct : cfg.normalLimitPct;
+            double gapPct = clamp(gapSent + gapNoise, -Math.min(0.06, limit * 0.6), Math.min(0.06, limit * 0.6));
+            if (gapPct < 0.0 && state.getBuybackBufferDays() > 0) {
+                gapPct *= 0.75;
+            }
+
+            double openPrice = Math.max(StockState.MIN_PRICE, prevClose * (1.0 + gapPct));
+            state.setDayOpenPrice(openPrice);
+            state.setPrice(openPrice);
+            // Carry a gentle fraction of overnight sentiment into morning momentum
+            state.addSentiment(overnight * 0.25);
+            state.resetCycleVolume();
+            state.appendCandle(new Candle(openPrice, openPrice, openPrice, openPrice, 0.0, marketTick));
+
+            if (Math.abs(gapPct) > topGapAbs) {
+                topGapAbs = Math.abs(gapPct);
+                topGapPct = gapPct;
+                topGapStock = id;
+            }
+            etfSum += openPrice;
+        }
+
+        StockState etf = stocks.get(StockId.ETF);
+        double etfPrevClose = etf.getPrice();
+        etf.setPrevPrice(etfPrevClose);
+        double etfOpen = etfSum / 6.0;
+        etf.setDayOpenPrice(etfOpen);
+        etf.setPrice(etfOpen);
+        etf.resetCycleVolume();
+        etf.appendCandle(new Candle(etfOpen, etfOpen, etfOpen, etfOpen, 0.0, marketTick));
+
+        // Open fresh daily FX candles
+        for (FxPair pair : FxPair.values()) {
+            FxPoolState pool = fxPools.get(pair);
+            double r = pool.getCurrentSpotRate(cfg);
+            pool.setPrevSpotRate(r);
+            pool.appendCandle(Candle.singlePoint(r, marketTick));
+        }
+
+        // Snapshot player net worths for Profit Curve Frame
+        for (PlayerAccount acc : accounts.values()) {
+            acc.recordNetWorthSample(acc.getTotalNetWorth(stocks));
+            acc.resetCycleContributionsAndDecaySelfSentiment();
+        }
+        for (StockId id : StockId.values()) {
+            totalCycleSentimentMagnitude.put(id, totalCycleSentimentMagnitude.getOrDefault(id, 0.0) * 0.25);
+        }
+
+        return new DayOpenReport(tradingDayCount, topGapStock, topGapPct, etfOpen);
+    }
+
+    /**
+     * v2.0.0 Evening Market Close (19:00 / dayTime == 13,000):
+     * - Locks today's Daily OHLC candle close price
+     * - Evaluates ST Warning (3 consecutive days < 10 CR) and Bankruptcy (3 consecutive days < 6 CR)
+     * - Decays daily Board Defense / Buyback shields and settles FX daily close
+     * - Switches marketOpen = false when enableNightMarketClose is enabled
+     */
+    public CycleResult closeTradingDay(EngineConfig cfg) {
+        List<CycleEvent> events = new ArrayList<>();
+        if (cfg.enableNightMarketClose) {
+            this.marketOpen = false;
+        }
+        this.circuitBreakerRemainingTicks = 0;
+
+        for (StockId id : StockId.individualStocks()) {
+            StockState state = stocks.get(id);
+            double close = state.getPrice();
+            state.updateLiveFormingCandle(close, 0.0, marketTick);
+            state.setSentiment(state.getSentiment() * 0.35);
+
+            if (state.getBoardDefenseDays() > 0) state.setBoardDefenseDays(state.getBoardDefenseDays() - 1);
+            if (state.getBuybackBufferDays() > 0) state.setBuybackBufferDays(state.getBuybackBufferDays() - 1);
+
+            if (cfg.enableStBankruptcy) {
+                if (!state.isStStatus()) {
+                    if (close < 10.0) {
+                        state.setBelowStThresholdCycles(state.getBelowStThresholdCycles() + 1);
+                        if (state.getBelowStThresholdCycles() >= 3) {
+                            state.setStStatus(true);
+                            state.setBelowBankruptcyThresholdCycles(0);
+                            events.add(new CycleEvent("ST_WARN", "news.mc_stock_market.st_tagged", id.getCode()));
+                        }
+                    } else {
+                        state.setBelowStThresholdCycles(0);
+                    }
+                } else {
+                    if (close >= 15.0) {
+                        state.setStStatus(false);
+                        state.setBelowStThresholdCycles(0);
+                        state.setBelowBankruptcyThresholdCycles(0);
+                        events.add(new CycleEvent("ST_CLEARED", "news.mc_stock_market.st_cleared", id.getCode()));
+                    } else if (close < 6.0) {
+                        state.setBelowBankruptcyThresholdCycles(state.getBelowBankruptcyThresholdCycles() + 1);
+                        if (state.getBelowBankruptcyThresholdCycles() >= 3) {
+                            performBankruptcyRestructuring(id, state, events);
+                        }
+                    } else {
+                        state.setBelowBankruptcyThresholdCycles(0);
+                    }
+                }
+            }
+        }
+
+        StockState etf = stocks.get(StockId.ETF);
+        double etfSum = 0.0;
+        for (StockId id : StockId.individualStocks()) {
+            etfSum += stocks.get(id).getPrice();
+        }
+        double etfClose = etfSum / 6.0;
+        etf.setPrice(etfClose);
+        etf.updateLiveFormingCandle(etfClose, 0.0, marketTick);
+
+        // Daily FX close & safe-haven settlement
+        double etfChg = etf.getChangePercent();
+        double diamondSafeHaven = etfChg <= -0.04 ? -6.0 : (etfChg >= 0.04 ? +3.0 : 0.0);
+        double vagChg = stocks.get(StockId.VAG).getChangePercent();
+        double dsmChg = stocks.get(StockId.DSM).getChangePercent();
+        double rstChg = stocks.get(StockId.RST).getChangePercent();
+        for (FxPair pair : FxPair.values()) {
+            double sh = (pair == FxPair.DIA_CR) ? diamondSafeHaven : 0.0;
+            double sectorLink = switch (pair) {
+                case EMR_CR -> -vagChg * pair.getScale() * 0.45;
+                case DIA_CR -> -dsmChg * pair.getScale() * 0.40;
+                case NET_CR -> -rstChg * pair.getScale() * 0.45;
+            };
+            double organicNoise = random.nextGaussian() * pair.getScale() * 0.055;
+            FxPoolState pool = fxPools.get(pair);
+            pool.setImbalance(pool.getImbalance() * FxPoolState.DECAY_FACTOR + sh + sectorLink + organicNoise);
+            pool.updateLiveFormingCandle(pool.getCurrentSpotRate(cfg), marketTick);
+        }
+
+        for (PlayerAccount acc : accounts.values()) {
+            acc.recordNetWorthSample(acc.getTotalNetWorth(stocks));
+        }
+
+        return new CycleResult(tradingDayCount, false, false, events);
+    }
+
+    /**
+     * v2.0.0 Realistic Intraday 2-Second Tick (called every 40 ticks while marketOpen):
+     * Smoothly evolves today's Daily K-line OHLC within daily limit bounds (+-12% normal / +-6% ST)
+     * and checks for intraday circuit breaker (1-minute pause).
+     */
+    public CycleResult stepIntradayTick(EngineConfig cfg) {
+        List<CycleEvent> events = new ArrayList<>();
+        if (isTradingHaltedForNight(cfg)) {
+            return new CycleResult(tradingDayCount, false, false, events);
+        }
+        if (circuitBreakerRemainingTicks > 0) {
+            circuitBreakerRemainingTicks = Math.max(0, circuitBreakerRemainingTicks - Math.max(10, cfg.realtimeTickTicks));
+            if (circuitBreakerRemainingTicks == 0) {
+                events.add(new CycleEvent("BREAKER_END", "news.mc_stock_market.breaker_end"));
+            }
+            return new CycleResult(tradingDayCount, false, true, events);
+        }
+
+        int severeDropCount = 0;
+        double etfSum = 0.0;
+        double macroVol = macroSeason != null ? macroSeason.getVolatilityMultiplier() : 1.0;
+        double macroDrift = macroSeason != null ? macroSeason.getDriftBonus() : 0.0;
+
         for (StockId id : StockId.individualStocks()) {
             StockState state = stocks.get(id);
             double cur = state.getPrice();
-            double volMult = state.getRegime().getVolatilityMultiplier();
-            double microNoise = clamp(random.nextGaussian() * 0.0022 * volMult, -0.007, 0.007);
-            double microRegime = state.getRegime().getDrift() * 0.08;
-            double microRotation = (id == hotStock) ? 0.0014 : (id == coldStock ? -0.0012 : 0.0);
-            double microSent = 0.010 * Math.tanh(state.getSentiment() / 60.0);
-            double microDelta = clamp(microNoise + microRegime + microRotation + microSent, -0.012, 0.012);
-            double next = Math.max(StockState.MIN_PRICE, cur * (1.0 + microDelta));
+            double refClose = state.getPrevPrice() > 0.0 ? state.getPrevPrice() : id.getBasePrice();
+            double effBase = state.getEffectiveBasePrice();
+            double volMult = state.getRegime().getVolatilityMultiplier() * macroVol;
+            if (state.getBoardDefenseDays() > 0) {
+                volMult *= 0.65;
+            }
+
+            double rNoise = clamp(random.nextGaussian() * 0.0042 * volMult, -0.014, 0.014);
+            double rRegime = (state.getRegime().getDrift() * 0.85 + macroDrift + 0.0020) / 260.0;
+            double rRotation = ((id == hotStock) ? 0.010 : (id == coldStock ? -0.007 : 0.0)) / 260.0;
+            double rSentiment = 0.012 * Math.tanh(state.getSentiment() / 50.0);
+            double revWeight = cur >= effBase ? 0.0024 : 0.0105;
+            double rReversion = (revWeight * Math.log(effBase / Math.max(StockState.MIN_PRICE, cur))) / 220.0;
+            double rInst = 0.0;
+            if (cur > 380.0) {
+                rInst = -Math.min(0.026, (cur - 380.0) / 3600.0) / 220.0;
+            } else if (cur < 45.0 && !state.isStStatus()) {
+                rInst = Math.min(0.028, (45.0 - cur) / 850.0) / 220.0;
+            }
+
+            double stepDelta = clamp(rNoise + rRegime + rRotation + rSentiment + rReversion + rInst, -0.018, 0.018);
+            if (stepDelta < 0.0 && state.getBuybackBufferDays() > 0) {
+                stepDelta *= 0.75;
+            }
+
+            double limit = state.isStStatus() ? cfg.stLimitPct : cfg.normalLimitPct;
+            double minAllowed = Math.max(StockState.MIN_PRICE, refClose * (1.0 - limit));
+            double maxAllowed = refClose * (1.0 + limit);
+            double next = clamp(cur * (1.0 + stepDelta), minAllowed, maxAllowed);
             if (Double.isFinite(next)) {
                 state.setPrice(next);
                 state.updateLiveFormingCandle(next, 0.0, marketTick);
             }
-            // Gently bleed a small portion of sentiment during live ticks
-            state.setSentiment(state.getSentiment() * 0.96);
+            state.setSentiment(state.getSentiment() * 0.94);
+
+            double dayChg = (state.getPrice() - refClose) / refClose;
+            if (dayChg <= cfg.circuitBreakerStockDrop) {
+                severeDropCount++;
+            }
             etfSum += state.getPrice();
         }
+
         StockState etf = stocks.get(StockId.ETF);
         double etfLive = etfSum / 6.0;
         etf.setPrice(etfLive);
@@ -428,10 +708,29 @@ public class MarketEngine {
         // Gentle live FX micro-movement
         for (FxPair pair : FxPair.values()) {
             FxPoolState pool = fxPools.get(pair);
-            double microFx = random.nextGaussian() * pair.getScale() * 0.007;
+            double microFx = random.nextGaussian() * pair.getScale() * 0.006;
             pool.setImbalance(pool.getImbalance() + microFx);
             pool.updateLiveFormingCandle(pool.getCurrentSpotRate(cfg), marketTick);
         }
+
+        boolean breakerTriggered = false;
+        double etfDayChg = etf.getChangePercent();
+        if (!circuitBreakerTriggeredToday && (severeDropCount >= cfg.circuitBreakerStockCount
+                || etfDayChg <= cfg.circuitBreakerEtfDrop)) {
+            breakerTriggered = true;
+            circuitBreakerTriggeredToday = true;
+            circuitBreakerRemainingTicks = INTRADAY_BREAKER_TICKS;
+            events.add(new CycleEvent("BREAKER_START", "news.mc_stock_market.breaker_start",
+                    1, INTRADAY_BREAKER_TICKS / 20));
+        }
+        return new CycleResult(tradingDayCount, breakerTriggered, false, events);
+    }
+
+    /**
+     * 2-second real-time live micro-tick (retained for compatibility with headless simulation tests).
+     */
+    public void stepMicroTick(EngineConfig cfg) {
+        stepIntradayTick(cfg);
     }
 
     /**
@@ -628,14 +927,48 @@ public class MarketEngine {
                 acc.addOfflineSummary(String.format("[BANKRUPT] %s x%d -> %.2f CR", id.getCode(), shares, payout));
             }
             acc.getOrders().removeIf(o -> o.getStockId() == id);
-            acc.getLeveragedPositions().removeIf(p -> p.getStockId() == id);
+            // v2.0.0 Fix: Settle ALL leveraged LONG & SHORT positions at restructuring payoutPrice
+            // so profitable short sellers collect their full profit + margin!
+            Iterator<LeveragedPosition> levIt = acc.getLeveragedPositions().iterator();
+            while (levIt.hasNext()) {
+                LeveragedPosition pos = levIt.next();
+                if (pos.getStockId() != id) continue;
+                levIt.remove();
+                double pnl = pos.computeUnrealizedPnl(payoutPrice);
+                double equity = Math.max(0.0, pos.getMargin() + pnl);
+                if (equity > 0.0) {
+                    acc.addBalance(equity);
+                }
+                acc.addRealizedPnl(pnl);
+                acc.addTradeRecord(new TradeRecord(marketTick, pos.isShort() ? "BK_SHORT" : "BK_LONG",
+                        id.getCode(), pos.getShares(), payoutPrice, equity, pnl));
+                acc.addOfflineSummary(String.format("[BANKRUPT %s] %s x%d -> %.2f CR (PnL %+.2f)",
+                        pos.isShort() ? "SHORT" : "LONG", id.getCode(), pos.getShares(), equity, pnl));
+            }
+            // Settle active options on the bankrupt stock at payoutPrice (PUT options win big!)
+            Iterator<OptionContract> optIt = acc.getOptionContracts().iterator();
+            while (optIt.hasNext()) {
+                OptionContract opt = optIt.next();
+                if (opt.getStockId() != id) continue;
+                optIt.remove();
+                if (opt.isInTheMoney(payoutPrice)) {
+                    double win = opt.getPotentialPayoutCr();
+                    acc.addBalance(win);
+                    acc.addRealizedPnl(win - opt.getPremiumCr());
+                    acc.addTradeRecord(new TradeRecord(marketTick, "OPT_WIN", id.getCode(), 1, payoutPrice, win, win - opt.getPremiumCr()));
+                } else {
+                    acc.addRealizedPnl(-opt.getPremiumCr());
+                }
+            }
         }
         state.setStStatus(false);
         state.setBelowStThresholdCycles(0);
         state.setBelowBankruptcyThresholdCycles(0);
         state.setSentiment(0.0);
+        state.setOvernightSentiment(0.0);
         state.setPrice(id.getBasePrice());
         state.setPrevPrice(id.getBasePrice());
+        state.setDayOpenPrice(id.getBasePrice());
         events.add(new CycleEvent("BANKRUPTCY", "news.mc_stock_market.bankruptcy", id.getCode(), id.getBasePrice()));
     }
 
@@ -646,8 +979,12 @@ public class MarketEngine {
         if (shares <= 0) {
             return TradeResult.fail("msg.mc_stock_market.invalid_quantity");
         }
+        if (isTradingHaltedForNight(cfg)) {
+            return TradeResult.fail("msg.mc_stock_market.market_closed_night");
+        }
         if (isCircuitBreakerActive()) {
-            return TradeResult.fail("msg.mc_stock_market.circuit_breaker_halted", circuitBreakerRemainingCycles);
+            int remSec = circuitBreakerRemainingTicks > 0 ? Math.max(1, circuitBreakerRemainingTicks / 20) : circuitBreakerRemainingCycles;
+            return TradeResult.fail("msg.mc_stock_market.circuit_breaker_halted", remSec);
         }
         StockState stock = stocks.get(stockId);
         PlayerAccount acc = getOrCreateAccount(playerId, playerName, cfg);
@@ -680,8 +1017,12 @@ public class MarketEngine {
         if (shares <= 0) {
             return TradeResult.fail("msg.mc_stock_market.invalid_quantity");
         }
+        if (isTradingHaltedForNight(cfg) && !bypassLock) {
+            return TradeResult.fail("msg.mc_stock_market.market_closed_night");
+        }
         if (isCircuitBreakerActive() && !bypassLock) {
-            return TradeResult.fail("msg.mc_stock_market.circuit_breaker_halted", circuitBreakerRemainingCycles);
+            int remSec = circuitBreakerRemainingTicks > 0 ? Math.max(1, circuitBreakerRemainingTicks / 20) : circuitBreakerRemainingCycles;
+            return TradeResult.fail("msg.mc_stock_market.circuit_breaker_halted", remSec);
         }
         StockState stock = stocks.get(stockId);
         PlayerAccount acc = getOrCreateAccount(playerId, playerName, cfg);

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "mc_stock_market:block/stock_redstone_sensor_top",
+    "bottom": "mc_stock_market:block/stock_redstone_sensor_side",
+    "side": "mc_stock_market:block/stock_redstone_sensor_side"
+  }
+}

@@ -13,6 +13,18 @@ import java.util.List;
 public final class ClientMarketData {
     private static CompoundTag latestSnapshot = new CompoundTag();
     private static CompoundTag latestBlackMarket = new CompoundTag();
+    private static CompoundTag latestSensor = new CompoundTag();
+
+    public record OptionEntry(String id, String stockCode, String direction, String tier, String tenor,
+                              double strike, double premium, double multiplier, long expiryDay, double currentPrice) {
+        public boolean inTheMoney() {
+            return "CALL".equals(direction) ? (currentPrice + 1e-6 >= strike) : (currentPrice - 1e-6 <= strike);
+        }
+    }
+
+    public record BoardProposalEntry(String proposalId, String stockCode, String kind,
+                                     long expiresDay, int aWeight, int bWeight,
+                                     boolean eligible, boolean playerVoted) {}
 
     public record CandlePoint(double open, double high, double low, double close) {}
 
@@ -87,6 +99,9 @@ public final class ClientMarketData {
         latestSnapshot = snapshot != null ? snapshot.copy() : new CompoundTag();
         if (snapshot != null && snapshot.contains("black_market", Tag.TAG_COMPOUND)) {
             latestBlackMarket = snapshot.getCompound("black_market").copy();
+        }
+        if (snapshot != null && snapshot.contains("redstone_sensor", Tag.TAG_COMPOUND)) {
+            latestSensor = snapshot.getCompound("redstone_sensor").copy();
         }
     }
 
@@ -452,6 +467,53 @@ public final class ClientMarketData {
         }
         return res;
     }
+
+    public static boolean marketOpen() {
+        return !latestSnapshot.contains("market_open") || latestSnapshot.getBoolean("market_open");
+    }
+
+    public static int tradingDayCount() {
+        return Math.max(1, latestSnapshot.contains("trading_day") ? latestSnapshot.getInt("trading_day") : 1);
+    }
+
+    public static long ticksToTransition() {
+        return Math.max(0L, latestSnapshot.getLong("ticks_to_transition"));
+    }
+
+    public static List<OptionEntry> options() {
+        List<OptionEntry> res = new ArrayList<>();
+        if (!latestSnapshot.contains("options", Tag.TAG_LIST)) return res;
+        ListTag list = latestSnapshot.getList("options", Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag t = list.getCompound(i);
+            res.add(new OptionEntry(
+                    t.getString("id"), t.getString("stock"), t.getString("dir"),
+                    t.getString("tier"), t.getString("tenor"),
+                    t.getDouble("strike"), t.getDouble("prem"), t.getDouble("mult"),
+                    t.getLong("exp_day"), t.getDouble("cur_price")));
+        }
+        return res;
+    }
+
+    public static List<BoardProposalEntry> boardProposals() {
+        List<BoardProposalEntry> res = new ArrayList<>();
+        if (!latestSnapshot.contains("board_proposals", Tag.TAG_LIST)) return res;
+        ListTag list = latestSnapshot.getList("board_proposals", Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag t = list.getCompound(i);
+            res.add(new BoardProposalEntry(
+                    t.getString("id"), t.getString("stock"), t.getString("kind"),
+                    t.getLong("exp_day"), t.getInt("a_w"), t.getInt("b_w"),
+                    t.getBoolean("eligible"), t.getBoolean("voted")));
+        }
+        return res;
+    }
+
+    public static long sensorPackedPos() { return latestSensor.getLong("pos"); }
+    public static String sensorStockCode() { return latestSensor.contains("stock") ? latestSensor.getString("stock") : "DSM"; }
+    public static String sensorMode() { return latestSensor.contains("mode") ? latestSensor.getString("mode") : "ABOVE"; }
+    public static double sensorThreshold() { return latestSensor.contains("threshold") ? latestSensor.getDouble("threshold") : 120.0; }
+    public static int sensorPower() { return latestSensor.getInt("power"); }
 
     private static List<CandlePoint> parseCandles(ListTag list) {
         List<CandlePoint> pts = new ArrayList<>();

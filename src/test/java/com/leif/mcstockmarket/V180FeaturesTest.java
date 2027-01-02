@@ -35,7 +35,7 @@ public class V180FeaturesTest {
             counts.merge(o.getCategory(), 1, Integer::sum);
         }
         for (var cat : VendingMarketService.VendingCategory.values()) {
-            assertEquals(7, counts.getOrDefault(cat, 0), "Each category should have 7 daily offers: " + cat);
+            assertEquals(9, counts.getOrDefault(cat, 0), "Each category should have 9 daily offers (36 total): " + cat);
         }
 
         // Regression test for v1.8.1: forceRotate advances day to 1, and calling ensureDailyRotation(0)
@@ -76,11 +76,12 @@ public class V180FeaturesTest {
         assertEquals(10000.0 - itemPriceA - shipFeeA, acc.getBalance(), 0.02);
         assertEquals(1, vm.getPlayerPendingOrders(pid).size());
 
-        // Refund order #1 before delivery -> 100% refunded & stock restored!
+        // Refund order #1 before delivery -> 100% item price + 80% shipping refunded (20% min 1 CR cancel fee)!
         UUID oid1 = vm.getPlayerPendingOrders(pid).get(0).getOrderId();
         var refRes = vm.refundOnlineOrder(eng, pid, "OnlineBuyer", oid1, cfg);
         assertTrue(refRes.success());
-        assertEquals(10000.0, acc.getBalance(), 0.02);
+        double expectedCancelFee = Math.min(shipFeeA, Math.max(1.0, Math.round(shipFeeA * VendingMarketService.ONLINE_REFUND_SHIPPING_PENALTY * 100.0) / 100.0));
+        assertEquals(10000.0 - expectedCancelFee, acc.getBalance(), 0.02);
         assertEquals(stockBefore, offerA.getRemainingStock());
         assertTrue(vm.getPlayerPendingOrders(pid).isEmpty());
 

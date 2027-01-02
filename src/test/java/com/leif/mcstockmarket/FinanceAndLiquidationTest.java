@@ -131,15 +131,19 @@ class FinanceAndLiquidationTest {
         EngineConfig cfg = EngineConfig.defaults();
         UUID pid = UUID.randomUUID();
         PlayerAccount acc = engine.getOrCreateAccount(pid, "Whale", cfg);
-        acc.addBalance(10_000.0);
+        acc.addBalance(25_000.0);
 
         assertTrue(engine.buySpot(pid, "Whale", StockId.DSM, 20, cfg).success());
-        // T+0: immediately qualifies as Major Shareholder (>= 20 shares or >= 2000 CR)
-        assertTrue(acc.isMajorShareholder(StockId.DSM, 100.0, engine.getMarketTick()));
+        // v2.0.0: 20 shares / 2000 CR is no longer enough for Major Shareholder (requires >= 100 shares AND >= 15,000 CR)
+        assertFalse(acc.isMajorShareholder(StockId.DSM, 100.0, engine.getMarketTick(), cfg));
+
+        assertTrue(engine.buySpot(pid, "Whale", StockId.DSM, 130, cfg).success());
+        // 150 shares at 100 CR = 15,000 CR -> qualifies as Tier 1 Major Shareholder!
+        assertTrue(acc.isMajorShareholder(StockId.DSM, 100.0, engine.getMarketTick(), cfg));
 
         List<FinanceService.DividendPayout> payouts = FinanceService.distributeWeeklyDividends(engine, cfg);
         assertEquals(1, payouts.size());
-        assertEquals(30.0, payouts.get(0).cashDividend(), 1e-3); // 1.5% of 2000 CR
+        assertEquals(225.0, payouts.get(0).cashDividend(), 1e-3); // 1.5% of 15,000 CR
         assertTrue(payouts.get(0).majorStocks().contains(StockId.DSM));
     }
 

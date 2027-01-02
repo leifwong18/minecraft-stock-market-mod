@@ -52,6 +52,7 @@ public class StockCommand {
                 .then(Commands.literal("fxui").executes(StockCommand::execOpenFx))
                 .then(Commands.literal("loanui").executes(StockCommand::execOpenLoan))
                 .then(Commands.literal("pos").executes(StockCommand::execOpenPositions))
+                .then(Commands.literal("board").executes(StockCommand::execOpenBoard))
                 .then(Commands.literal("relics").executes(StockCommand::execOpenRelics))
                 .then(Commands.literal("daily").executes(StockCommand::execOpenNewspaper))
                 .then(Commands.literal("guide").executes(StockCommand::execGuide))
@@ -170,6 +171,17 @@ public class StockCommand {
                         .then(Commands.literal("macro")
                                 .then(Commands.argument("season", StringArgumentType.word())
                                         .executes(StockCommand::execAdminMacro)))
+                        .then(Commands.literal("open")
+                                .executes(StockCommand::execAdminOpenMarket))
+                        .then(Commands.literal("close")
+                                .executes(StockCommand::execAdminCloseMarket))
+                        .then(Commands.literal("board")
+                                .then(Commands.argument("code", StringArgumentType.word()).suggests(STOCK_SUGGESTIONS)
+                                        .executes(StockCommand::execAdminBoard)))
+                        .then(Commands.literal("setdirector")
+                                .then(Commands.argument("target", EntityArgument.player())
+                                        .then(Commands.argument("code", StringArgumentType.word()).suggests(STOCK_SUGGESTIONS)
+                                                .executes(StockCommand::execAdminSetDirector))))
                         .then(Commands.literal("reset").executes(StockCommand::execAdminReset)))
         );
     }
@@ -1063,6 +1075,80 @@ public class StockCommand {
         }
         ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.macro",
                 Component.translatable(season.getNameTranslationKey())), true);
+        return 1;
+    }
+
+    private static int execOpenBoard(CommandContext<CommandSourceStack> ctx) {
+        if (!(ctx.getSource().getEntity() instanceof ServerPlayer sp)) return 0;
+        com.leif.mcstockmarket.network.ModNetwork.syncToPlayer(sp, true,
+                com.leif.mcstockmarket.network.ModNetwork.TAB_BOARD_MEETING);
+        return 1;
+    }
+
+    private static int execAdminOpenMarket(CommandContext<CommandSourceStack> ctx) {
+        MinecraftServer server = ctx.getSource().getServer();
+        StockMarketSavedData data = StockMarketSavedData.get(server);
+        long worldDay = server.overworld().getDayTime() / 24000L;
+        MarketTickHandler.triggerMorningMarketOpen(server, data, EngineConfig.fromModConfig(), worldDay);
+        ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.open"), true);
+        return 1;
+    }
+
+    private static int execAdminCloseMarket(CommandContext<CommandSourceStack> ctx) {
+        MinecraftServer server = ctx.getSource().getServer();
+        StockMarketSavedData data = StockMarketSavedData.get(server);
+        MarketTickHandler.triggerEveningMarketClose(server, data, EngineConfig.fromModConfig());
+        ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.close"), true);
+        return 1;
+    }
+
+    private static int execAdminBoard(CommandContext<CommandSourceStack> ctx) {
+        Optional<StockId> opt = StockId.fromCode(StringArgumentType.getString(ctx, "code"));
+        if (opt.isEmpty() || opt.get() == StockId.ETF) {
+            ctx.getSource().sendFailure(Component.translatable("msg.mc_stock_market.unknown_stock"));
+            return 0;
+        }
+        MinecraftServer server = ctx.getSource().getServer();
+        StockMarketSavedData data = StockMarketSavedData.get(server);
+        var prop = com.leif.mcstockmarket.core.BoardVotingService.forceCreateProposal(
+                data.getEngine(), opt.get(), null);
+        data.setDirty();
+        com.leif.mcstockmarket.network.ModNetwork.syncAllOnlinePlayers(server);
+        if (prop != null) {
+            Component msg = Component.translatable("news.mc_stock_market.board_convened",
+                    prop.getStockId().getCode(),
+                    Component.translatable("gui.mc_stock_market.board.kind." + prop.getKind().getCode(),
+                            prop.getStockId().getCode()));
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                p.sendSystemMessage(msg);
+            }
+        }
+        ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.board", opt.get().getCode()), true);
+        return 1;
+    }
+
+    private static int execAdminSetDirector(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer target = EntityArgument.getPlayer(ctx, "target");
+        Optional<StockId> opt = StockId.fromCode(StringArgumentType.getString(ctx, "code"));
+        if (opt.isEmpty()) {
+            ctx.getSource().sendFailure(Component.translatable("msg.mc_stock_market.unknown_stock"));
+            return 0;
+        }
+        MinecraftServer server = ctx.getSource().getServer();
+        StockMarketSavedData data = StockMarketSavedData.get(server);
+        MarketEngine engine = data.getEngine();
+        EngineConfig cfg = EngineConfig.fromModConfig();
+        PlayerAccount acc = engine.getOrCreateAccount(target.getUUID(), target.getName().getString(), cfg);
+        double price = Math.max(10.0, engine.getStock(opt.get()).getPrice());
+        int needShares = Math.max(cfg.boardDirectorMinShares, (int) Math.ceil(cfg.boardDirectorMinValueCr / price) + 10);
+        int cur = acc.getTotalShares(opt.get());
+        if (cur < needShares) {
+            acc.addShareLot(opt.get(), needShares - cur, price, 0L);
+        }
+        data.setDirty();
+        com.leif.mcstockmarket.network.ModNetwork.syncToPlayer(target, false, -1);
+        ctx.getSource().sendSuccess(() -> Component.translatable("cmd.mc_stock_market.admin.setdirector",
+                target.getName().getString(), opt.get().getCode(), needShares), true);
         return 1;
     }
 }

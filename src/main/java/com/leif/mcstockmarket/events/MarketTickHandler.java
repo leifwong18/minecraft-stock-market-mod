@@ -100,84 +100,195 @@ public class MarketTickHandler {
 
         engine.advanceTick(1L);
         long tick = engine.getMarketTick();
+        ServerLevel overworld = server.overworld();
+        long worldDayTime = Math.floorMod(overworld.getDayTime(), MarketEngine.TICKS_PER_DAY);
+        long worldDay = overworld.getDayTime() / MarketEngine.TICKS_PER_DAY;
+        engine.setCurrentWorldDayTime(worldDayTime);
 
         // Tick active IGS Private Security Iron Golems every 0.5s (10 ticks)
         if (tick % 10L == 0L) {
             IgsSecurityHandler.tickActiveGuards(server);
         }
 
-        // Check day -> night transition, village raids, and mature Online Shop deliveries once per second
+        // Check world phase, raids, mature online deliveries, and day/night market open/close once per second
         if (tick % 20L == 0L) {
             checkWorldPhaseAndRaids(server, engine, cfg, data);
             deliverDueOnlineParcels(server, data);
+
+            boolean isDayHours = worldDayTime < MarketEngine.MARKET_CLOSE_TIME;
+            if (cfg.enableNightMarketClose) {
+                if (!isDayHours && engine.isMarketOpen()) {
+                    triggerEveningMarketClose(server, data, cfg);
+                } else if (isDayHours && !engine.isMarketOpen()) {
+                    triggerMorningMarketOpen(server, data, cfg, worldDay);
+                }
+            } else {
+                if (!engine.isMarketOpen()) {
+                    engine.setMarketOpen(true);
+                }
+                if (worldDay > engine.getLastProcessedDay()) {
+                    triggerEveningMarketClose(server, data, cfg);
+                    triggerMorningMarketOpen(server, data, cfg, worldDay);
+                }
+            }
         }
 
-        // Apply periodic Major Shareholder & Market-to-World reality buffs every 2 seconds
+        // Apply periodic Major Shareholder & Board Director survival buffs every 2 seconds
         if (tick % 40L == 0L) {
             MajorShareholderHandler.tickPeriodicBuffs(server, engine, cfg);
         }
 
-        // 1. REAL-TIME LIVE STREAMING (default every 20 ticks = 1 second!):
-        // Smoothly moves live quotes, stretches active rightmost K-line, and syncs open UIs in real time!
+        // 2-Second Live Intraday Tick (evolves today's Daily K-line OHLC while market is open; stays frozen at night!)
         int liveStep = Math.max(10, cfg.realtimeTickTicks);
-        int candlePeriod = Math.max(liveStep, cfg.candlePeriodTicks);
-        if (tick % candlePeriod == 0L) {
-            int online = Math.max(1, server.getPlayerCount());
-            applyPreSettlementEnvironmentEffects(server, engine, online, cfg);
-
-            List<NewsEventEngine.NewsBroadcast> newsList = newsEngine.onCycleTick(engine, online, cfg);
-            broadcastNews(server, engine, newsList);
-
-            MarketEngine.CycleResult result = engine.stepCycle(cfg);
-            handleCycleEvents(server, engine, result);
-
-            // Live AI Macro Finance briefing every 3 candles (~15s) when no breaking news fired
-            if (newsList.isEmpty() && result.events().isEmpty() && engine.getCycleCount() % 3 == 0) {
-                pushLiveAiBriefing(engine);
+        if (tick % liveStep == 0L) {
+            if (!engine.isTradingHaltedForNight(cfg)) {
+                MarketEngine.CycleResult stepRes = engine.stepIntradayTick(cfg);
+                handleCycleEvents(server, engine, stepRes);
+                processPostSettlementOrdersAndMargin(server, data, cfg);
+                processOnlineOverdueDebtors(server, data, cfg);
             }
 
-            // Process Limit Orders (online & offline) & Margin Liquidations (online only)
-            processPostSettlementOrdersAndMargin(server, data, cfg);
+            // Periodic AI news & environmental check (~every 30s = 600 ticks)
+            if (tick % 600L == 0L) {
+                int online = Math.max(1, server.getPlayerCount());
+                applyPreSettlementEnvironmentEffects(server, engine, online, cfg);
+                List<NewsEventEngine.NewsBroadcast> newsList = newsEngine.onCycleTick(engine, online, cfg);
+                broadcastNews(server, engine, newsList);
+                if (newsList.isEmpty()) {
+                    pushLiveAiBriefing(engine);
+                }
+                data.setDirty();
+            }
 
-            // Process Overdue Loan Seizure & Debt Collectors (ONLINE players only)
-            processOnlineOverdueDebtors(server, data, cfg);
-
-            ModNetwork.syncAllOnlinePlayers(server);
-            data.setDirty();
-        } else if (tick % liveStep == 0L) {
-            engine.stepMicroTick(cfg);
             ModNetwork.syncAllOnlinePlayers(server);
         }
+    }
 
-        // Daily rollover check (every 24000 ticks)
-        long currentDay = tick / MarketEngine.TICKS_PER_DAY;
-        if (currentDay > engine.getLastProcessedDay()) {
-            engine.setLastProcessedDay(currentDay);
-            boolean seasonChanged = engine.onNewDayMacroCheck(currentDay);
-            data.getVendingMarket().ensureDailyRotation(currentDay);
-            for (PlayerAccount acc : engine.getAccounts().values()) {
-                acc.checkDailyReset(currentDay);
+    /**
+     * Triggered at Overworld 06:00 (dayTime == 0) OR immediately when players sleep through the night!
+     */
+    public static void triggerMorningMarketOpen(MinecraftServer server, StockMarketSavedData data,
+                                                EngineConfig cfg, long worldDay) {
+        MarketEngine engine = data.getEngine();
+        MarketEngine.DayOpenReport openRep = engine.openTradingDay(cfg);
+        long effDay = Math.max(worldDay, engine.getLastProcessedDay() + 1L);
+        engine.setLastProcessedDay(effDay);
+
+        boolean seasonChanged = engine.onNewDayMacroCheck(effDay);
+        data.getVendingMarket().ensureDailyRotation(effDay);
+        for (PlayerAccount acc : engine.getAccounts().values()) {
+            acc.checkDailyReset(effDay);
+        }
+        FinanceService.accrueDailyLoanInterest(engine, effDay, cfg);
+
+        // Resolve any expired Board Proposals
+        var expiredRes = com.leif.mcstockmarket.core.BoardVotingService.resolveExpiredProposals(
+                engine, engine.getTradingDayCount(), cfg);
+        for (var r : expiredRes) {
+            broadcastBoardResolution(server, engine, r);
+        }
+
+        // Morning Opening Bell + Opening Gap Briefing
+        Component openMsg = Component.translatable("news.mc_stock_market.market_open_bell",
+                openRep.tradingDay(),
+                openRep.biggestGapStock().getCode(),
+                String.format("%+.2f%%", openRep.biggestGapPct() * 100.0),
+                String.format("%.2f", openRep.etfOpenPrice()));
+        engine.setLatestHeadline(openMsg.getString());
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            p.sendSystemMessage(openMsg);
+            p.level().playSound(null, p.blockPosition(), SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.PLAYERS, 0.9f, 1.15f);
+            ModNetwork.sendToast(p, "toast.mc_stock_market.market_open_title",
+                    "Day " + openRep.tradingDay() + " | " + openRep.biggestGapStock().getCode()
+                            + " " + String.format("%+.1f%%", openRep.biggestGapPct() * 100.0), false);
+        }
+
+        if (seasonChanged) {
+            var s = engine.getMacroSeason();
+            Component msg = Component.translatable("news.mc_stock_market.macro_shift",
+                    Component.translatable(s.getNameTranslationKey()),
+                    Component.translatable(s.getDescTranslationKey()));
+            engine.setLatestHeadline(msg.getString());
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                p.sendSystemMessage(msg);
+                ModNetwork.sendToast(p, "toast.mc_stock_market.macro_title", s.getNameTranslationKey(), false);
             }
-            FinanceService.accrueDailyLoanInterest(engine, currentDay, cfg);
+        }
 
-            if (seasonChanged) {
-                var s = engine.getMacroSeason();
-                Component msg = Component.translatable("news.mc_stock_market.macro_shift",
-                        Component.translatable(s.getNameTranslationKey()),
-                        Component.translatable(s.getDescTranslationKey()));
-                engine.setLatestHeadline(msg.getString());
-                for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                    p.sendSystemMessage(msg);
-                    ModNetwork.sendToast(p, "toast.mc_stock_market.macro_title", s.getNameTranslationKey(), false);
+        if (effDay - engine.getLastEarningsDay() >= cfg.earningsPeriodDays) {
+            engine.setLastEarningsDay(effDay);
+            runWeeklyDividends(server, data, cfg);
+        }
+        data.setDirty();
+        ModNetwork.syncAllOnlinePlayers(server);
+    }
+
+    /**
+     * Triggered at Overworld 19:00 (dayTime == 13,000): locks today's Daily K-line, settles options, and opens Board Proposals.
+     */
+    public static void triggerEveningMarketClose(MinecraftServer server, StockMarketSavedData data, EngineConfig cfg) {
+        MarketEngine engine = data.getEngine();
+        MarketEngine.CycleResult closeRes = engine.closeTradingDay(cfg);
+        handleCycleEvents(server, engine, closeRes);
+
+        // Settle expiring Short-Term Option Contracts at today's official closing price!
+        var optEvents = com.leif.mcstockmarket.core.OptionService.settleExpiringOptions(engine, engine.getTradingDayCount());
+        for (var ev : optEvents) {
+            ServerPlayer sp = server.getPlayerList().getPlayer(ev.playerId());
+            if (sp != null) {
+                if (ev.won()) {
+                    sp.sendSystemMessage(Component.translatable("msg.mc_stock_market.option.settled_win",
+                            ev.stockId().getCode(), ev.direction().name(),
+                            String.format("%.2f", ev.closePrice()), String.format("%.2f", ev.payoutCr())));
+                    sp.level().playSound(null, sp.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7f, 1.25f);
+                    ModNetwork.sendToast(sp, "toast.mc_stock_market.option_win_title",
+                            ev.stockId().getCode() + " +" + String.format("%.1f CR", ev.payoutCr()), false);
+                    if (ev.payoutCr() - ev.premiumCr() >= 300.0) {
+                        MajorShareholderHandler.spawnCelebrationFirework(sp);
+                    }
+                } else {
+                    sp.sendSystemMessage(Component.translatable("msg.mc_stock_market.option.settled_loss",
+                            ev.stockId().getCode(), ev.direction().name(),
+                            String.format("%.2f", ev.closePrice()), String.format("%.2f", ev.strikePrice())));
                 }
             }
+        }
 
-            if (currentDay - engine.getLastEarningsDay() >= cfg.earningsPeriodDays) {
-                engine.setLastEarningsDay(currentDay);
-                runWeeklyDividends(server, data, cfg);
+        // Generate Board of Directors proposals every 2 trading days
+        var newProps = com.leif.mcstockmarket.core.BoardVotingService.maybeGenerateProposals(
+                engine, engine.getTradingDayCount(), cfg);
+        for (var prop : newProps) {
+            for (var dir : com.leif.mcstockmarket.core.BoardVotingService.findBoardDirectors(engine, prop.getStockId(), cfg)) {
+                ServerPlayer sp = server.getPlayerList().getPlayer(dir.getPlayerId());
+                if (sp != null) {
+                    sp.sendSystemMessage(Component.translatable("msg.mc_stock_market.board.new_proposal", prop.getStockId().getCode()));
+                    ModNetwork.sendToast(sp, "toast.mc_stock_market.board_proposal_title", prop.getStockId().getCode(), false);
+                }
             }
-            ModNetwork.syncAllOnlinePlayers(server);
-            data.setDirty();
+        }
+
+        // Evening Closing Bell
+        double etfClose = engine.getStock(StockId.ETF).getPrice();
+        double etfChg = engine.getStock(StockId.ETF).getChangePercent() * 100.0;
+        Component closeMsg = Component.translatable("news.mc_stock_market.market_close_bell",
+                engine.getTradingDayCount(), String.format("%.2f", etfClose), String.format("%+.2f%%", etfChg));
+        engine.setLatestHeadline(closeMsg.getString());
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            p.sendSystemMessage(closeMsg);
+            p.level().playSound(null, p.blockPosition(), SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.PLAYERS, 0.8f, 0.75f);
+        }
+        data.setDirty();
+        ModNetwork.syncAllOnlinePlayers(server);
+    }
+
+    public static void broadcastBoardResolution(MinecraftServer server, MarketEngine engine,
+                                                com.leif.mcstockmarket.core.BoardVotingService.ResolutionOutcome r) {
+        if (server == null || r == null) return;
+        Component msg = Component.translatable(r.summaryKey(), r.summaryArgs());
+        engine.setLatestHeadline(msg.getString());
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            p.sendSystemMessage(msg);
+            p.level().playSound(null, p.blockPosition(), SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 0.7f, 1.1f);
         }
     }
 
@@ -367,6 +478,9 @@ public class MarketTickHandler {
         if (overworld.isThundering()) {
             engine.injectSystemSentiment(StockId.RST, -10.0 * envMult, true);
             WorldEventListener.checkSystemFlash(server, engine, StockId.RST, "news.mc_stock_market.event.rst_thunder");
+        } else if (overworld.isRaining()) {
+            // v2.0.0 Rainy weather gently boosts VAG agriculture (favorable harvest outlook!)
+            engine.injectSystemSentiment(StockId.VAG, +6.0 * envMult, true);
         }
 
         int placed = WorldEventListener.consumeCycleBlocksPlaced();

@@ -49,6 +49,12 @@ public class ModConfig {
     // Features
     public static final ModConfigSpec.BooleanValue ENABLE_MAJOR_SHAREHOLDER_BUFFS;
     public static final ModConfigSpec.BooleanValue ENABLE_REDSTONE_OUTPUT;
+    public static final ModConfigSpec.BooleanValue ENABLE_NIGHT_MARKET_CLOSE;
+    public static final ModConfigSpec.BooleanValue ENABLE_EXPERIMENTAL_SHOWCASE;
+    public static final ModConfigSpec.IntValue MAJOR_MIN_SHARES;
+    public static final ModConfigSpec.DoubleValue MAJOR_MIN_VALUE_CR;
+    public static final ModConfigSpec.IntValue BOARD_DIRECTOR_MIN_SHARES;
+    public static final ModConfigSpec.DoubleValue BOARD_DIRECTOR_MIN_VALUE_CR;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -169,8 +175,26 @@ public class ModConfig {
                 .comment("Enable passive survival buffs for major shareholders.")
                 .define("enable_major_shareholder_buffs", true);
         ENABLE_REDSTONE_OUTPUT = builder
-                .comment("Enable redstone output on Wall LED Market Boards.")
+                .comment("Enable redstone output on Stock Redstone Sensors and Wall LED Market Boards.")
                 .define("enable_redstone_output", true);
+        ENABLE_NIGHT_MARKET_CLOSE = builder
+                .comment("Enable realistic night market closure (open 06:00-19:00, closed 19:00-06:00; sleep to open next trading day!).")
+                .define("enable_night_market_close", true);
+        ENABLE_EXPERIMENTAL_SHOWCASE = builder
+                .comment("Enable experimental Wall Street Showcase blocks (Bull Statue & Profit Curve Frame). Set false to hide.")
+                .define("enable_experimental_showcase", true);
+        MAJOR_MIN_SHARES = builder
+                .comment("Tier 1 Major Shareholder minimum unlocked shares (strict AND with market value; default 100).")
+                .defineInRange("major_min_shares", 100, 1, 100_000);
+        MAJOR_MIN_VALUE_CR = builder
+                .comment("Tier 1 Major Shareholder minimum position market value in CR (strict AND with shares; default 15000).")
+                .defineInRange("major_min_value_cr", 15_000.0, 100.0, 10_000_000.0);
+        BOARD_DIRECTOR_MIN_SHARES = builder
+                .comment("Tier 2 Board Director minimum unlocked shares for Board Voting (strict AND with market value; default 300).")
+                .defineInRange("board_director_min_shares", 300, 1, 100_000);
+        BOARD_DIRECTOR_MIN_VALUE_CR = builder
+                .comment("Tier 2 Board Director minimum position market value in CR for Board Voting (default 50000).")
+                .defineInRange("board_director_min_value_cr", 50_000.0, 100.0, 50_000_000.0);
         builder.pop();
 
         SPEC = builder.build();

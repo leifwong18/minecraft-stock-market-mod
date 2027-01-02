@@ -43,13 +43,15 @@ public class MCStockMarket {
         ModCreativeTabs.TABS.register(modEventBus);
         ModVillagers.POI_TYPES.register(modEventBus);
         ModVillagers.VILLAGER_PROFESSIONS.register(modEventBus);
+        // Isolated Experimental Showcase module (1-line mount; delete experimental.showcase package to remove cleanly)
+        com.leif.mcstockmarket.experimental.showcase.ModShowcaseExperimental.register(modEventBus);
         modEventBus.addListener(ModNetwork::registerPayloads);
 
         // Commands & Server Tick
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(MarketTickHandler::onServerTick);
 
-        // Phase 2: World survival events & offline login summary
+        // Phase 2 & v2.0.0: World survival events & offline login summary
         NeoForge.EVENT_BUS.addListener(WorldEventListener::onBlockBreak);
         NeoForge.EVENT_BUS.addListener(WorldEventListener::onBlockPlace);
         NeoForge.EVENT_BUS.addListener(WorldEventListener::onItemCrafted);
@@ -64,6 +66,10 @@ public class MCStockMarket {
         NeoForge.EVENT_BUS.addListener(WorldEventListener::onBabySpawn);
         NeoForge.EVENT_BUS.addListener(WorldEventListener::onVillagerTrade);
         NeoForge.EVENT_BUS.addListener(WorldEventListener::onSleepFinished);
+        NeoForge.EVENT_BUS.addListener(WorldEventListener::onPlayerBrewedPotion);
+        NeoForge.EVENT_BUS.addListener(WorldEventListener::onLivingUseTotem);
+        NeoForge.EVENT_BUS.addListener(WorldEventListener::onShieldBlock);
+        NeoForge.EVENT_BUS.addListener(WorldEventListener::onBonemeal);
         NeoForge.EVENT_BUS.addListener(WorldEventListener::onPlayerLoggedIn);
 
         // Phase 4 & v1.4.0: Overdue debt pickup seizure & Market-to-World survival reality shifts
@@ -87,6 +93,7 @@ public class MCStockMarket {
 
         // Reset transient static session state when starting/reloading a world
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartingEvent e) -> {
+            com.leif.mcstockmarket.events.VendingRegistryCatalogBridge.ensurePopulated();
             WorldEventListener.resetSessionState();
             MarketTickHandler.resetSessionState();
             MajorShareholderHandler.resetSessionState();

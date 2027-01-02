@@ -22,6 +22,9 @@ public class ClientModEvents {
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.STOCK_LED_BOARD.get(), StockLedBoardRenderer::new);
+        event.registerBlockEntityRenderer(
+                com.leif.mcstockmarket.experimental.showcase.ModShowcaseExperimental.PROFIT_CURVE_FRAME_BE.get(),
+                com.leif.mcstockmarket.experimental.showcase.ProfitCurveFrameRenderer::new);
     }
 
     @SubscribeEvent

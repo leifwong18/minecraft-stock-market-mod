@@ -178,6 +178,36 @@ public final class FinanceService {
             }
         }
 
+        // 3. v2.0.0 Anti-Asset-Hiding: Force-close active leveraged & FX margin positions to claw back equity for overdue debt!
+        if (loan.hasDebt() && (!acc.getLeveragedPositions().isEmpty() || !acc.getFxPositions().isEmpty())) {
+            double beforeBal = acc.getBalance();
+            if (!acc.getLeveragedPositions().isEmpty()) {
+                List<LeveragedPosition> copy = new ArrayList<>(acc.getLeveragedPositions());
+                acc.getLeveragedPositions().clear();
+                for (LeveragedPosition pos : copy) {
+                    double p = engine.getStock(pos.getStockId()).getPrice();
+                    double eq = Math.max(0.0, pos.getMargin() + pos.computeUnrealizedPnl(p));
+                    if (eq > 0.0) acc.addBalance(eq);
+                }
+            }
+            if (!acc.getFxPositions().isEmpty()) {
+                List<FxPosition> copy = new ArrayList<>(acc.getFxPositions());
+                acc.getFxPositions().clear();
+                for (FxPosition pos : copy) {
+                    double s = engine.getFxPool(pos.getPair()).getCurrentSpotRate(cfg);
+                    double eq = Math.max(0.0, pos.getMargin() + pos.computeUnrealizedPnl(s));
+                    if (eq > 0.0) acc.addBalance(eq);
+                }
+            }
+            double recovered = Math.max(0.0, acc.getBalance() - beforeBal);
+            if (recovered > 0.01) {
+                double take = Math.min(acc.getBalance(), loan.getTotalDebt());
+                double paid = loan.applyPayment(take);
+                acc.addBalance(-paid);
+                cashSeized += paid;
+            }
+        }
+
         return new AccountLiquidationReport(cashSeized, stockProceeds, sharesSold, loan.getTotalDebt());
     }
 
@@ -215,7 +245,7 @@ public final class FinanceService {
      */
     public static List<OrderTriggerEvent> processLimitOrders(MarketEngine engine, EngineConfig cfg) {
         List<OrderTriggerEvent> triggered = new ArrayList<>();
-        if (engine.isCircuitBreakerActive()) {
+        if (engine.isCircuitBreakerActive() || engine.isTradingHaltedForNight(cfg)) {
             return triggered;
         }
         for (PlayerAccount acc : engine.getAccounts().values()) {
@@ -255,8 +285,12 @@ public final class FinanceService {
         if (shares <= 0 || leverage < 1) {
             return ActionResult.fail("msg.mc_stock_market.invalid_quantity");
         }
+        if (engine.isTradingHaltedForNight(cfg)) {
+            return ActionResult.fail("msg.mc_stock_market.market_closed_night");
+        }
         if (engine.isCircuitBreakerActive()) {
-            return ActionResult.fail("msg.mc_stock_market.circuit_breaker_halted", engine.getCircuitBreakerRemainingCycles());
+            return ActionResult.fail("msg.mc_stock_market.circuit_breaker_halted",
+                    engine.getCircuitBreakerRemainingTicks() > 0 ? Math.max(1, engine.getCircuitBreakerRemainingTicks() / 20) : engine.getCircuitBreakerRemainingCycles());
         }
         PlayerAccount acc = engine.getOrCreateAccount(playerId, playerName, cfg);
         int allowedMax = Math.min(cfg.maxLeverage, acc.getRank().getMaxLeverage());
@@ -295,6 +329,9 @@ public final class FinanceService {
 
     public static ActionResult closeLeveragedPosition(MarketEngine engine, UUID playerId, String playerName,
                                                       UUID positionId, EngineConfig cfg) {
+        if (engine.isTradingHaltedForNight(cfg)) {
+            return ActionResult.fail("msg.mc_stock_market.market_closed_night");
+        }
         PlayerAccount acc = engine.getOrCreateAccount(playerId, playerName, cfg);
         Iterator<LeveragedPosition> it = acc.getLeveragedPositions().iterator();
         while (it.hasNext()) {
@@ -309,6 +346,9 @@ public final class FinanceService {
 
     public static ActionResult coverShortsForStock(MarketEngine engine, UUID playerId, String playerName,
                                                    StockId stockId, EngineConfig cfg) {
+        if (engine.isTradingHaltedForNight(cfg)) {
+            return ActionResult.fail("msg.mc_stock_market.market_closed_night");
+        }
         PlayerAccount acc = engine.getOrCreateAccount(playerId, playerName, cfg);
         List<LeveragedPosition> matching = new ArrayList<>();
         Iterator<LeveragedPosition> it = acc.getLeveragedPositions().iterator();
@@ -402,6 +442,9 @@ public final class FinanceService {
     }
 
     public static ActionResult closeAllLeveragedPositions(MarketEngine engine, UUID playerId, String playerName, EngineConfig cfg) {
+        if (engine.isTradingHaltedForNight(cfg)) {
+            return ActionResult.fail("msg.mc_stock_market.market_closed_night");
+        }
         PlayerAccount acc = engine.getOrCreateAccount(playerId, playerName, cfg);
         if (acc.getLeveragedPositions().isEmpty()) {
             return ActionResult.fail("msg.mc_stock_market.margin_not_found");
@@ -413,7 +456,8 @@ public final class FinanceService {
         for (LeveragedPosition pos : copy) {
             double price = engine.getStock(pos.getStockId()).getPrice();
             double pnl = pos.computeUnrealizedPnl(price);
-            double fee = price * pos.getShares() * cfg.sellTaxRate * acc.getRank().getSellTaxMultiplier();
+            // v2.0.0 Fix: Apply Golden Abacus relicFeeMultiplier consistently on Close All!
+            double fee = price * pos.getShares() * cfg.sellTaxRate * acc.getRank().getSellTaxMultiplier() * Math.max(0.1, cfg.relicFeeMultiplier);
             double equity = pos.getMargin() + pnl - fee;
             if (equity >= 0.0) {
                 acc.addBalance(equity);
@@ -440,6 +484,9 @@ public final class FinanceService {
     public static ActionResult openFxPosition(MarketEngine engine, UUID playerId, String playerName,
                                               FxPair pair, boolean isShort, int units, int leverage,
                                               EngineConfig cfg) {
+        if (engine.isTradingHaltedForNight(cfg)) {
+            return ActionResult.fail("msg.mc_stock_market.market_closed_night");
+        }
         if (pair == null || !cfg.isPairEnabled(pair)) {
             return ActionResult.fail("msg.mc_stock_market.unknown_fx");
         }
@@ -479,6 +526,9 @@ public final class FinanceService {
 
     public static ActionResult closeFxPosition(MarketEngine engine, UUID playerId, String playerName,
                                                UUID positionId, EngineConfig cfg) {
+        if (engine.isTradingHaltedForNight(cfg)) {
+            return ActionResult.fail("msg.mc_stock_market.market_closed_night");
+        }
         PlayerAccount acc = engine.getOrCreateAccount(playerId, playerName, cfg);
         Iterator<FxPosition> it = acc.getFxPositions().iterator();
         while (it.hasNext()) {
@@ -492,6 +542,9 @@ public final class FinanceService {
     }
 
     public static ActionResult closeAllFxPositions(MarketEngine engine, UUID playerId, String playerName, EngineConfig cfg) {
+        if (engine.isTradingHaltedForNight(cfg)) {
+            return ActionResult.fail("msg.mc_stock_market.market_closed_night");
+        }
         PlayerAccount acc = engine.getOrCreateAccount(playerId, playerName, cfg);
         if (acc.getFxPositions().isEmpty()) {
             return ActionResult.fail("msg.mc_stock_market.margin_not_found");

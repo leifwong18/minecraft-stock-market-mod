@@ -76,12 +76,11 @@ public class BlackMarketConsumableItem extends Item {
 
         switch (kind) {
             case LEAKED_EARNINGS_DRAFT -> {
-                if (acc.getLastLeakedEarningsDay() == engine.getLastEarningsDay() && engine.getLastEarningsDay() >= 0
-                        && acc.getLastLeakedEarningsDay() >= 0 && acc.getLastLeakedEarningsDay() == currentDay) {
+                // v2.0.0 Fix: Strictly enforce once per Minecraft day per player (no 6-day bypass!)
+                if (acc.getLastLeakedEarningsDay() == currentDay) {
                     sp.sendSystemMessage(Component.translatable("msg.mc_stock_market.bm.leaked_cooldown"));
                     return InteractionResultHolder.fail(stack);
                 }
-                // Pick the stock with the strongest current weekly event score divergence (100% accurate preview!)
                 List<StockId> inds = StockId.individualStocks();
                 StockId best = inds.get(level.random.nextInt(inds.size()));
                 double bestAbs = -1.0;
@@ -94,12 +93,22 @@ public class BlackMarketConsumableItem extends Item {
                     }
                 }
                 StockState targetState = engine.getStock(best);
-                boolean bullish = (targetState.getWeeklyEventScore() >= targetState.getExpectedWeeklyScore());
-                // Nudge weekly score slightly in the revealed direction so the forecast stays 100% true!
-                targetState.addWeeklyEventScore(bullish ? 15.0 : -15.0);
+                double signedGap = targetState.getWeeklyEventScore() - targetState.getExpectedWeeklyScore();
+                boolean bullish = signedGap >= 0.0;
+                // Only gently anchor if near zero (max +-5.0, non-abusable)
+                if (Math.abs(signedGap) < 5.0) {
+                    targetState.addWeeklyEventScore(bullish ? 5.0 : -5.0);
+                }
                 long nextEarningsDay = engine.getLastEarningsDay() + Math.max(1, cfg.earningsPeriodDays);
                 long daysLeft = Math.max(1L, nextEarningsDay - currentDay);
                 acc.setLastLeakedEarningsDay(currentDay);
+
+                // 45% secondary underground rumor ripple
+                if (level.random.nextDouble() < 0.45) {
+                    double ripple = (bullish ? 1.0 : -1.0) * (8.0 + level.random.nextDouble() * 6.0);
+                    engine.injectPlayerSentiment(sp.getUUID(), sp.getName().getString(), best, ripple,
+                            Math.max(1, sp.getServer().getPlayerCount()), cfg);
+                }
 
                 sp.sendSystemMessage(Component.translatable(
                         bullish ? "msg.mc_stock_market.bm.leaked_bull" : "msg.mc_stock_market.bm.leaked_bear",
@@ -124,6 +133,12 @@ public class BlackMarketConsumableItem extends Item {
                     acc.setDebtCollectorDelayedUntilDay(currentDay + 1L);
                     sp.sendSystemMessage(Component.translatable("msg.mc_stock_market.bm.pr_debt_relief",
                             String.format("%.2f", cut)));
+                }
+                if (level.random.nextDouble() < 0.45) {
+                    StockId rndStock = StockId.individualStocks().get(level.random.nextInt(6));
+                    double ripple = (level.random.nextDouble() < 0.60 ? -1.0 : 1.0) * (8.0 + level.random.nextDouble() * 6.0);
+                    engine.injectPlayerSentiment(sp.getUUID(), sp.getName().getString(), rndStock, ripple,
+                            Math.max(1, sp.getServer().getPlayerCount()), cfg);
                 }
                 level.playSound(null, sp.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.8f, 1.15f);
                 StockAdvancementHelper.grant(sp, "clean_escape");
@@ -151,6 +166,11 @@ public class BlackMarketConsumableItem extends Item {
                     if (shipment.orders().size() >= 2) {
                         StockAdvancementHelper.grant(sp, "bundle_saver");
                     }
+                    if (level.random.nextDouble() < 0.45) {
+                        double ripple = (level.random.nextDouble() < 0.65 ? 1.0 : -1.0) * (8.0 + level.random.nextDouble() * 6.0);
+                        engine.injectPlayerSentiment(sp.getUUID(), sp.getName().getString(), StockId.EEX, ripple,
+                                Math.max(1, sp.getServer().getPlayerCount()), cfg);
+                    }
                     sp.sendSystemMessage(Component.translatable("msg.mc_stock_market.bm.airdrop_ok",
                             shipment.orders().size(), String.format("%.2f", shipment.shippingRefundCr())));
                     level.playSound(null, sp.blockPosition(), SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 0.9f, 1.1f);
@@ -163,6 +183,11 @@ public class BlackMarketConsumableItem extends Item {
                     return InteractionResultHolder.fail(stack);
                 }
                 acc.setShortSniperActive(true);
+                if (level.random.nextDouble() < 0.45) {
+                    double ripple = (level.random.nextDouble() < 0.70 ? -1.0 : 1.0) * (8.0 + level.random.nextDouble() * 6.0);
+                    engine.injectPlayerSentiment(sp.getUUID(), sp.getName().getString(), engine.getHotStock(), ripple,
+                            Math.max(1, sp.getServer().getPlayerCount()), cfg);
+                }
                 sp.sendSystemMessage(Component.translatable("msg.mc_stock_market.bm.sniper_ok"));
                 level.playSound(null, sp.blockPosition(), SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.6f, 1.4f);
                 consumed = true;

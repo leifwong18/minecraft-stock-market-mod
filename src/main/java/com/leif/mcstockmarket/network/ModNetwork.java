@@ -61,6 +61,8 @@ public class ModNetwork {
     public static final int TAB_RELIC_BAR = 16;
     public static final int TAB_BLACK_MARKET = 17;
     public static final int TAB_NEWSPAPER = 18;
+    public static final int TAB_BOARD_MEETING = 19;
+    public static final int TAB_REDSTONE_SENSOR = 20;
     public static final int SCREEN_BANK = SCREEN_FX;
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
@@ -215,6 +217,21 @@ public class ModNetwork {
         CompoundTag snapshot = buildSnapshotForPlayer(server, player);
         snapshot.put("black_market", com.leif.mcstockmarket.events.BlackMarketHandler.serializeOffersForSync(trader));
         PacketDistributor.sendToPlayer(player, new MarketSyncPayload(snapshot, openScreen, TAB_BLACK_MARKET));
+    }
+
+    public static void syncToPlayerWithRedstoneSensor(ServerPlayer player, net.minecraft.core.BlockPos pos,
+                                                      String stockCode, String mode, double threshold, int power) {
+        MinecraftServer server = player.getServer();
+        if (server == null || pos == null) return;
+        CompoundTag snapshot = buildSnapshotForPlayer(server, player);
+        CompoundTag s = new CompoundTag();
+        s.putLong("pos", pos.asLong());
+        s.putString("stock", stockCode != null ? stockCode : "DSM");
+        s.putString("mode", mode != null ? mode : "ABOVE");
+        s.putDouble("threshold", threshold);
+        s.putInt("power", power);
+        snapshot.put("redstone_sensor", s);
+        PacketDistributor.sendToPlayer(player, new MarketSyncPayload(snapshot, true, TAB_REDSTONE_SENSOR));
     }
 
     public static void syncAllOnlinePlayers(MinecraftServer server) {
@@ -509,6 +526,47 @@ public class ModNetwork {
                 root.putInt("relic_max_" + s, 0);
             }
         }
+
+        root.putBoolean("market_open", !engine.isTradingHaltedForNight(cfg));
+        root.putInt("trading_day", engine.getTradingDayCount());
+        root.putLong("ticks_to_transition", engine.getTicksUntilNextMarketTransition());
+
+        // v2.0.0 Player Active Short-Term Option Contracts
+        ListTag optList = new ListTag();
+        for (com.leif.mcstockmarket.core.OptionContract opt : acc.getOptionContracts()) {
+            CompoundTag ot = new CompoundTag();
+            ot.putString("id", opt.getContractId().toString());
+            ot.putString("stock", opt.getStockId().getCode());
+            ot.putString("dir", opt.getDirection().name());
+            ot.putString("tier", opt.getTier().name());
+            ot.putString("tenor", opt.getTenor().name());
+            ot.putDouble("strike", opt.getStrikePrice());
+            ot.putDouble("prem", opt.getPremiumCr());
+            ot.putDouble("mult", opt.getPayoutMultiplier());
+            ot.putLong("exp_day", opt.getExpiryTradingDay());
+            ot.putDouble("cur_price", engine.getStock(opt.getStockId()).getPrice());
+            optList.add(ot);
+        }
+        root.put("options", optList);
+
+        // v2.0.0 Active Board of Directors Proposals
+        ListTag propList = new ListTag();
+        for (com.leif.mcstockmarket.core.BoardProposal bp : engine.getActiveProposals()) {
+            if (bp.isResolved()) continue;
+            CompoundTag pt = new CompoundTag();
+            pt.putString("id", bp.getProposalId().toString());
+            pt.putString("stock", bp.getStockId().getCode());
+            pt.putString("kind", bp.getKind().name());
+            pt.putLong("exp_day", bp.getExpiresTradingDay());
+            pt.putInt("a_w", bp.getOptionAWeight());
+            pt.putInt("b_w", bp.getOptionBWeight());
+            boolean eligible = acc.isBoardDirector(bp.getStockId(),
+                    engine.getStock(bp.getStockId()).getPrice(), engine.getMarketTick(), cfg);
+            pt.putBoolean("eligible", eligible);
+            pt.putBoolean("voted", bp.hasVoted(player.getUUID()));
+            propList.add(pt);
+        }
+        root.put("board_proposals", propList);
 
         com.leif.mcstockmarket.events.StockAdvancementHelper.checkWealthAndRankMilestones(player, engine, acc);
         return root;
@@ -1148,6 +1206,72 @@ public class ModNetwork {
                             SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.0f);
                     data.setDirty();
                     syncAllOnlinePlayers(server);
+                }
+            }
+            case "BUY_OPTION" -> {
+                // symbol = "STOCK|CALL_or_PUT|TIER|TENOR", targetPrice = premiumCr
+                String[] parts = payload.symbol().split("\\|");
+                if (parts.length < 4) return;
+                Optional<StockId> sidOpt = StockId.fromCode(parts[0]);
+                if (sidOpt.isEmpty()) return;
+                var dir = "PUT".equalsIgnoreCase(parts[1])
+                        ? com.leif.mcstockmarket.core.OptionContract.Direction.PUT
+                        : com.leif.mcstockmarket.core.OptionContract.Direction.CALL;
+                var tier = com.leif.mcstockmarket.core.OptionContract.Tier.fromCode(parts[2]);
+                var tenor = com.leif.mcstockmarket.core.OptionContract.Tenor.fromCode(parts[3]);
+                boolean hasAbacus = RelicHelper.hasGoldenAbacus(player);
+                if (hasAbacus) cfg.relicFeeMultiplier = RelicHelper.ABACUS_FEE_MULTIPLIER;
+                var res = com.leif.mcstockmarket.core.OptionService.buyOption(
+                        engine, player.getUUID(), player.getName().getString(),
+                        sidOpt.get(), dir, tier, tenor, payload.auxValue(), cfg);
+                sendFeedback(player, Component.translatable(res.key(), res.args()), res.success());
+                if (res.success()) {
+                    if (hasAbacus) RelicHelper.consumeGoldenAbacus(player);
+                    player.level().playSound(null, player.blockPosition(),
+                            SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.25f);
+                    data.setDirty();
+                    syncToPlayer(player, false, 0);
+                }
+            }
+            case "OPEN_BOARD" -> {
+                syncToPlayer(player, true, TAB_BOARD_MEETING);
+            }
+            case "BOARD_VOTE" -> {
+                UUID pid;
+                try {
+                    pid = UUID.fromString(payload.symbol());
+                } catch (IllegalArgumentException e) {
+                    return;
+                }
+                boolean optA = payload.quantity() > 0;
+                var vo = com.leif.mcstockmarket.core.BoardVotingService.castVote(
+                        engine, player.getUUID(), player.getName().getString(), pid, optA, cfg);
+                sendFeedback(player, Component.translatable(vo.msgKey(), vo.msgArgs()), vo.success());
+                if (vo.success()) {
+                    if (vo.resolution() != null) {
+                        MarketTickHandler.broadcastBoardResolution(server, engine, vo.resolution());
+                    }
+                    data.setDirty();
+                    syncAllOnlinePlayers(server);
+                }
+            }
+            case "SENSOR_CONFIG" -> {
+                // symbol = "packedPos|STOCK|MODE", auxValue = threshold
+                String[] parts = payload.symbol().split("\\|");
+                if (parts.length < 3) return;
+                long packed;
+                try {
+                    packed = Long.parseLong(parts[0]);
+                } catch (NumberFormatException e) {
+                    return;
+                }
+                net.minecraft.core.BlockPos pos = net.minecraft.core.BlockPos.of(packed);
+                if (player.blockPosition().distSqr(pos) <= 144.0
+                        && player.level().getBlockEntity(pos) instanceof com.leif.mcstockmarket.block.StockRedstoneSensorBlockEntity be) {
+                    be.configure(parts[1], parts[2], payload.auxValue());
+                    player.sendSystemMessage(Component.translatable("msg.mc_stock_market.sensor.saved",
+                            be.getStockCode(), be.getMode(), String.format("%.2f", be.getThreshold()), be.getCurrentPower()));
+                    player.level().playSound(null, pos, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.7f, 1.2f);
                 }
             }
             default -> {}

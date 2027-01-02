@@ -96,20 +96,22 @@ public class MajorShareholderHandler {
             PlayerAccount acc = engine.getAccounts().get(player.getUUID());
             if (acc == null) continue;
 
-            // DSM: Haste I (upgrades to Haste II below Y<0 or when DSM >= 140 CR!)
-            boolean dsmMajor = acc.isMajorShareholder(StockId.DSM, dsmPrice, now);
+            // DSM: Haste I for Major Shareholder (upgrades to Haste II below Y<0 or Board Director during Super Bull!)
+            boolean dsmMajor = acc.isMajorShareholder(StockId.DSM, dsmPrice, now, cfg);
+            boolean dsmDirector = acc.isBoardDirector(StockId.DSM, dsmPrice, now, cfg);
             if (dsmMajor) {
-                int amp = (player.getY() < 0.0 || dsmPrice >= SUPER_BULL_PRICE) ? 1 : 0;
+                int amp = (player.getY() < 0.0 || (dsmDirector && dsmPrice >= SUPER_BULL_PRICE)) ? 1 : 0;
                 player.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 80, amp, true, false, true));
             } else if (dsmPrice <= BEAR_CRASH_PRICE && player.getY() < 0.0 && player.getRandom().nextDouble() < 0.05) {
                 // Mining crisis subtle world pressure on non-shareholders deep underground
                 player.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 60, 0, true, false, true));
             }
 
-            // IGS: Resistance I + Iron Golem defense + Absorption during IGS bull
-            if (acc.isMajorShareholder(StockId.IGS, igsPrice, now)) {
+            // IGS: Resistance I + Iron Golem defense + Absorption for Board Director during IGS Super Bull
+            if (acc.isMajorShareholder(StockId.IGS, igsPrice, now, cfg)) {
                 player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 80, 0, true, false, true));
-                if (igsPrice >= SUPER_BULL_PRICE && !player.hasEffect(MobEffects.ABSORPTION)) {
+                if (acc.isBoardDirector(StockId.IGS, igsPrice, now, cfg)
+                        && igsPrice >= SUPER_BULL_PRICE && !player.hasEffect(MobEffects.ABSORPTION)) {
                     player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 200, 0, true, false, true));
                 }
                 AABB box = player.getBoundingBox().inflate(18.0);
@@ -129,11 +131,12 @@ public class MajorShareholderHandler {
                 }
             }
 
-            // BKC: Real Minecraft 1.21.1 BLOCK_INTERACTION_RANGE reach boost (+1.5 normal / +2.5 Super Bull!)
-            boolean bkcMajor = acc.isMajorShareholder(StockId.BKC, bkcPrice, now);
+            // BKC: Real Minecraft 1.21.1 BLOCK_INTERACTION_RANGE reach boost (+1.5 Major / +2.5 Board Director Super Bull!)
+            boolean bkcMajor = acc.isMajorShareholder(StockId.BKC, bkcPrice, now, cfg);
+            boolean bkcDirector = acc.isBoardDirector(StockId.BKC, bkcPrice, now, cfg);
             AttributeInstance reachAttr = player.getAttribute(Attributes.BLOCK_INTERACTION_RANGE);
             if (reachAttr != null) {
-                double desiredBonus = bkcMajor ? (bkcPrice >= SUPER_BULL_PRICE ? 2.5 : 1.5) : 0.0;
+                double desiredBonus = bkcMajor ? ((bkcDirector && bkcPrice >= SUPER_BULL_PRICE) ? 2.5 : 1.5) : 0.0;
                 AttributeModifier existing = reachAttr.getModifier(BKC_REACH_MODIFIER_ID);
                 if (desiredBonus <= 0.0) {
                     if (existing != null) reachAttr.removeModifier(BKC_REACH_MODIFIER_ID);
@@ -144,27 +147,28 @@ public class MajorShareholderHandler {
                 }
             }
 
-            // EEX: Speed I (Speed II + Jump II when EEX >= 140 CR!)
-            if (acc.isMajorShareholder(StockId.EEX, eexPrice, now)) {
-                boolean bull = eexPrice >= SUPER_BULL_PRICE;
+            // EEX: Speed I (Speed II + Jump II for Board Director during EEX Super Bull!)
+            if (acc.isMajorShareholder(StockId.EEX, eexPrice, now, cfg)) {
+                boolean bull = acc.isBoardDirector(StockId.EEX, eexPrice, now, cfg) && eexPrice >= SUPER_BULL_PRICE;
                 player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 80, bull ? 1 : 0, true, false, true));
                 if (bull) {
                     player.addEffect(new MobEffectInstance(MobEffects.JUMP, 80, 1, true, false, true));
                 }
             }
 
-            // VAG: Hunger savings + bull auto-feed
-            if (acc.isMajorShareholder(StockId.VAG, vagPrice, now)) {
+            // VAG: Hunger savings + Board Director Super Bull auto-feed
+            if (acc.isMajorShareholder(StockId.VAG, vagPrice, now, cfg)) {
                 if (player.getFoodData().getExhaustionLevel() > 0.3f) {
                     player.getFoodData().setExhaustion(player.getFoodData().getExhaustionLevel() * 0.65f);
                 }
-                if (vagPrice >= SUPER_BULL_PRICE && player.getFoodData().getFoodLevel() < 20) {
+                if (acc.isBoardDirector(StockId.VAG, vagPrice, now, cfg)
+                        && vagPrice >= SUPER_BULL_PRICE && player.getFoodData().getFoodLevel() < 20) {
                     player.getFoodData().eat(1, 0.8f);
                 }
             }
 
             // ETF: Hero of the Village I + Luck I (for ETF Major Shareholders OR everyone during Golden Age >= 135 CR!)
-            if (acc.isMajorShareholder(StockId.ETF, etfPrice, now) || etfPrice >= ETF_GOLDEN_AGE_PRICE) {
+            if (acc.isMajorShareholder(StockId.ETF, etfPrice, now, cfg) || etfPrice >= ETF_GOLDEN_AGE_PRICE) {
                 player.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 80, 0, true, false, true));
                 player.addEffect(new MobEffectInstance(MobEffects.LUCK, 80, 0, true, false, true));
             }
@@ -189,7 +193,7 @@ public class MajorShareholderHandler {
         long now = engine.getMarketTick();
         PlayerAccount acc = engine.getAccounts().get(player.getUUID());
         double igsPrice = engine.getStock(StockId.IGS).getPrice();
-        if (acc == null || !acc.isMajorShareholder(StockId.IGS, igsPrice, now)) return;
+        if (acc == null || !acc.isMajorShareholder(StockId.IGS, igsPrice, now, cfg)) return;
 
         long last = IGS_SHIELD_COOLDOWN_TICK.getOrDefault(player.getUUID(), -9999L);
         if (now - last < 1800L) return; // 90s cooldown
@@ -202,9 +206,23 @@ public class MajorShareholderHandler {
         player.displayClientMessage(Component.translatable("msg.mc_stock_market.igs_emergency_shield"), true);
     }
 
+    private static boolean isSafeRebateBuildingBlock(net.minecraft.world.level.block.state.BlockState state) {
+        if (state.hasBlockEntity()) return false;
+        net.minecraft.resources.ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        if (id == null || !"minecraft".equals(id.getNamespace())) return false;
+        String p = id.getPath();
+        return p.endsWith("_planks") || p.endsWith("_bricks") || p.endsWith("_concrete")
+                || p.endsWith("_terracotta") || p.endsWith("_glass") || p.endsWith("_wool")
+                || p.endsWith("_stairs") || p.endsWith("_slab") || p.endsWith("_wall")
+                || p.equals("stone_bricks") || p.equals("bricks") || p.equals("smooth_stone")
+                || p.equals("stone") || p.equals("deepslate") || p.equals("glass")
+                || p.equals("quartz_block") || p.equals("sandstone") || p.equals("red_sandstone")
+                || p.equals("prismarine") || p.equals("calcite") || p.equals("tuff");
+    }
+
     /**
-     * BKC: Builder Haste, high-altitude Slow Falling, 15%/25% block rebate,
-     * AND +8 CR Government Infrastructure Subsidy every 32 blocks during BKC Super Bull (>= 140 CR)!
+     * BKC: Builder Haste, high-altitude Slow Falling, 14%/25% safe-whitelist building block rebate,
+     * AND +8 CR Government Infrastructure Subsidy every 32 valid building blocks (capped at 120 CR/day)!
      */
     public static void onBlockPlaceBuff(BlockEvent.EntityPlaceEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
@@ -213,38 +231,45 @@ public class MajorShareholderHandler {
         EngineConfig cfg = EngineConfig.fromModConfig();
         if (!cfg.enableMajorShareholderBuffs) return;
 
+        net.minecraft.world.level.block.state.BlockState placed = event.getPlacedBlock();
+        boolean validBuilding = isSafeRebateBuildingBlock(placed);
+        if (!validBuilding) return;
+
         StockMarketSavedData data = StockMarketSavedData.get(server);
         MarketEngine engine = data.getEngine();
         PlayerAccount acc = engine.getOrCreateAccount(player.getUUID(), player.getName().getString(), cfg);
+        acc.checkDailyReset(engine.getMarketTick() / MarketEngine.TICKS_PER_DAY);
         double bkcPrice = engine.getStock(StockId.BKC).getPrice();
         boolean bull = bkcPrice >= SUPER_BULL_PRICE;
 
-        // Global Infrastructure Subsidy during BKC Super Bull (>= 140 CR): +8 CR every 32 building blocks!
+        // Global Infrastructure Subsidy during BKC Super Bull (>= 140 CR): +8 CR every 32 valid blocks (max 120 CR/day!)
         if (bull && !player.isCreative()) {
             int count = BKC_SUBSIDY_COUNTER.getOrDefault(player.getUUID(), 0) + 1;
             if (count >= 32) {
                 BKC_SUBSIDY_COUNTER.put(player.getUUID(), 0);
-                acc.addBalance(8.0);
-                data.setDirty();
-                player.displayClientMessage(Component.translatable("msg.mc_stock_market.bkc_subsidy", "8"), true);
+                double grant = acc.tryAddDailyBkcSubsidy(8.0, 120.0);
+                if (grant > 0.01) {
+                    acc.addBalance(grant);
+                    data.setDirty();
+                    player.displayClientMessage(Component.translatable("msg.mc_stock_market.bkc_subsidy",
+                            String.format("%.0f", grant)), true);
+                }
             } else {
                 BKC_SUBSIDY_COUNTER.put(player.getUUID(), count);
             }
         }
 
-        if (!acc.isMajorShareholder(StockId.BKC, bkcPrice, engine.getMarketTick())) {
+        if (!acc.isMajorShareholder(StockId.BKC, bkcPrice, engine.getMarketTick(), cfg)) {
             return;
         }
 
         player.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 60, 0, true, false, true));
 
-        double rebateChance = bull ? 0.25 : 0.14;
+        boolean isDirector = acc.isBoardDirector(StockId.BKC, bkcPrice, engine.getMarketTick(), cfg);
+        double rebateChance = (bull && isDirector) ? 0.25 : 0.14;
         if (!player.isCreative() && player.getRandom().nextDouble() < rebateChance) {
             ItemStack main = player.getMainHandItem();
-            if (!main.isEmpty() && main.is(event.getPlacedBlock().getBlock().asItem())
-                    && !main.is(Items.DIAMOND_BLOCK) && !main.is(Items.EMERALD_BLOCK)
-                    && !main.is(Items.NETHERITE_BLOCK) && !main.is(Items.GOLD_BLOCK)
-                    && !main.is(Items.IRON_BLOCK) && !main.is(Items.BEACON)) {
+            if (!main.isEmpty() && main.is(placed.getBlock().asItem())) {
                 player.getInventory().add(new ItemStack(main.getItem(), 1));
             }
         }
@@ -274,14 +299,14 @@ public class MajorShareholderHandler {
 
         MarketEngine engine = StockMarketSavedData.get(server).getEngine();
         PlayerAccount acc = engine.getAccounts().get(player.getUUID());
-        if (acc != null && acc.isMajorShareholder(StockId.EEX, engine.getStock(StockId.EEX).getPrice(), engine.getMarketTick())) {
+        if (acc != null && acc.isMajorShareholder(StockId.EEX, engine.getStock(StockId.EEX).getPrice(), engine.getMarketTick(), cfg)) {
             player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 400, 0, false, true, true));
             player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 400, 0, false, true, true));
         }
     }
 
     /**
-     * EEX: Zero Ender Pearl damage + boosts EEX sentiment + 35% pearl refund when EEX >= 140 CR!
+     * EEX: Probabilistic Ender Pearl market linkage (45%) + reliable zero pearl damage & 35% refund for Major/Director!
      */
     public static void onEnderPearlTeleport(EntityTeleportEvent.EnderPearl event) {
         ServerPlayer player = event.getPlayer();
@@ -292,15 +317,17 @@ public class MajorShareholderHandler {
         MarketEngine engine = data.getEngine();
         EngineConfig cfg = EngineConfig.fromModConfig();
         int online = Math.max(1, server.getPlayerCount());
-        double applied = engine.injectPlayerSentiment(player.getUUID(), player.getName().getString(), StockId.EEX, +10.0, online, cfg);
-        WorldEventListener.checkSystemFlash(server, engine, StockId.EEX, "news.mc_stock_market.event.eex_travel");
-        WorldEventListener.showActionBarLink(player, engine, StockId.EEX, applied);
-        data.setDirty();
+        if (player.getRandom().nextDouble() < 0.45) {
+            double applied = engine.injectPlayerSentiment(player.getUUID(), player.getName().getString(), StockId.EEX, +10.0, online, cfg);
+            WorldEventListener.checkSystemFlash(server, engine, StockId.EEX, "news.mc_stock_market.event.eex_travel");
+            WorldEventListener.showActionBarLink(player, engine, StockId.EEX, applied);
+            data.setDirty();
+        }
 
         if (!cfg.enableMajorShareholderBuffs) return;
         PlayerAccount acc = engine.getAccounts().get(player.getUUID());
         double eexPrice = engine.getStock(StockId.EEX).getPrice();
-        if (acc != null && acc.isMajorShareholder(StockId.EEX, eexPrice, engine.getMarketTick())) {
+        if (acc != null && acc.isMajorShareholder(StockId.EEX, eexPrice, engine.getMarketTick(), cfg)) {
             event.setAttackDamage(0.0f);
             if (eexPrice >= SUPER_BULL_PRICE && !player.isCreative() && player.getRandom().nextDouble() < 0.35) {
                 player.getInventory().add(new ItemStack(Items.ENDER_PEARL, 1));
@@ -309,26 +336,42 @@ public class MajorShareholderHandler {
     }
 
     /**
-     * EEX: Using Firework Rockets while Elytra flying boosts EEX (+14) and has 35% refund during EEX Super Bull!
+     * EEX: Probabilistic Elytra Firework (50%) & 1.21 Wind Charge (35%) mobility linkage + 35% refund during EEX Super Bull!
      */
     public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof ServerPlayer player)) return;
-        if (!player.isFallFlying() || !event.getItemStack().is(Items.FIREWORK_ROCKET)) return;
         MinecraftServer server = player.getServer();
         if (server == null) return;
+
+        ItemStack used = event.getItemStack();
+        boolean isElytraRocket = player.isFallFlying() && used.is(Items.FIREWORK_ROCKET);
+        boolean isWindCharge = used.is(Items.WIND_CHARGE);
+        if (!isElytraRocket && !isWindCharge) return;
 
         StockMarketSavedData data = StockMarketSavedData.get(server);
         MarketEngine engine = data.getEngine();
         EngineConfig cfg = EngineConfig.fromModConfig();
         int online = Math.max(1, server.getPlayerCount());
-        double applied = engine.injectPlayerSentiment(player.getUUID(), player.getName().getString(), StockId.EEX, +14.0, online, cfg);
-        WorldEventListener.showActionBarLink(player, engine, StockId.EEX, applied);
-        data.setDirty();
+
+        if (isWindCharge) {
+            if (player.getRandom().nextDouble() < 0.35) {
+                double applied = engine.injectPlayerSentiment(player.getUUID(), player.getName().getString(), StockId.EEX, +6.0, online, cfg);
+                WorldEventListener.showActionBarLink(player, engine, StockId.EEX, applied);
+                data.setDirty();
+            }
+            return;
+        }
+
+        if (player.getRandom().nextDouble() < 0.50) {
+            double applied = engine.injectPlayerSentiment(player.getUUID(), player.getName().getString(), StockId.EEX, +14.0, online, cfg);
+            WorldEventListener.showActionBarLink(player, engine, StockId.EEX, applied);
+            data.setDirty();
+        }
 
         if (cfg.enableMajorShareholderBuffs) {
             PlayerAccount acc = engine.getAccounts().get(player.getUUID());
             double eexPrice = engine.getStock(StockId.EEX).getPrice();
-            if (acc != null && acc.isMajorShareholder(StockId.EEX, eexPrice, engine.getMarketTick())
+            if (acc != null && acc.isMajorShareholder(StockId.EEX, eexPrice, engine.getMarketTick(), cfg)
                     && eexPrice >= SUPER_BULL_PRICE && !player.isCreative() && player.getRandom().nextDouble() < 0.35) {
                 player.getInventory().add(new ItemStack(Items.FIREWORK_ROCKET, 1));
             }

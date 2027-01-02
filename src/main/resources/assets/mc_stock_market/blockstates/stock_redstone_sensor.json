@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "powered=false": {
+      "model": "mc_stock_market:block/stock_redstone_sensor"
+    },
+    "powered=true": {
+      "model": "mc_stock_market:block/stock_redstone_sensor_on"
+    }
+  }
+}

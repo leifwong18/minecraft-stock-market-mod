@@ -145,14 +145,16 @@ public class StockLedBoardRenderer implements BlockEntityRenderer<StockLedBoardB
         int footerH = canvasH >= 150 ? 16 : 13;
         int mode = be.getDisplayMode();
 
+        boolean marketOpen = ClientMarketData.marketOpen();
         // 2. Top Header Strip
         fillRect(mat, quads, 2, 2, canvasW - 4, headerH, 0.3f, COL_HEADER_BG);
         fillRect(mat, quads, 2, 2 + headerH - 1, canvasW - 4, 1, 0.4f,
-                breaker ? COL_ALERT_GLOW : COL_ACCENT_CYAN);
+                breaker ? COL_ALERT_GLOW : (!marketOpen ? 0xFFF59E0B : COL_ACCENT_CYAN));
 
-        // Pulsing LIVE / HALT indicator square
+        // Pulsing LIVE / CLOSED / HALT indicator square
         boolean pulse = ((gameTime / 15L) % 2L) == 0L;
-        int dotCol = breaker ? (pulse ? 0xFFEF4444 : 0xFF7F1D1D) : (pulse ? 0xFF22C55E : 0xFF15803D);
+        int dotCol = breaker ? (pulse ? 0xFFEF4444 : 0xFF7F1D1D)
+                : (!marketOpen ? (pulse ? 0xFFF59E0B : 0xFF92400E) : (pulse ? 0xFF22C55E : 0xFF15803D));
         int dotSize = headerH >= 18 ? 5 : 4;
         fillRect(mat, quads, 6, 2 + (headerH - dotSize) / 2f, dotSize, dotSize, 0.5f, dotCol);
 
@@ -191,9 +193,9 @@ public class StockLedBoardRenderer implements BlockEntityRenderer<StockLedBoardB
 
         // 5. Render Header Typography
         int textY = 2 + (headerH - 8) / 2;
-        String liveTag = breaker ? "HALT" : "LIVE";
-        drawText(poseStack, bufferSource, liveTag, 14, textY, 36,
-                breaker ? 0xFFEF4444 : 0xFF4ADE80, 1.0f);
+        String liveTag = breaker ? "HALT" : (!marketOpen ? "CLOSED" : ("D" + ClientMarketData.tradingDayCount()));
+        int liveTagCol = breaker ? 0xFFEF4444 : (!marketOpen ? 0xFFFBBF24 : 0xFF4ADE80);
+        drawText(poseStack, bufferSource, liveTag, 14, textY, 38, liveTagCol, 1.0f);
 
         String titleKey = switch (mode) {
             case StockLedBoardBlockEntity.MODE_KLINE -> "led.mc_stock_market.mode.1";

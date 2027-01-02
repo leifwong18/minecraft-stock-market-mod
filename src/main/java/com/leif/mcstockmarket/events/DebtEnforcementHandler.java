@@ -95,20 +95,23 @@ public class DebtEnforcementHandler {
         if (item == Items.EMERALD_BLOCK) return engine.getFxPool(FxPair.EMR_CR).getCurrentBidRate(cfg) * 9.0;
         if (item == Items.NETHERITE_BLOCK) return engine.getFxPool(FxPair.NET_CR).getCurrentBidRate(cfg) * 9.0;
 
-        // 4. Ingots & mineral resources (2..10 CR)
-        if (item == Items.GOLD_INGOT || item == Items.IRON_INGOT || item == Items.GOLDEN_APPLE) return 8.0;
+        // 4. Ingots & mineral resources (v2.0.0 Fix: strictly below vending buyback rates to prevent debt-default money printing!)
+        if (item == Items.GOLD_INGOT) return 2.2;
+        if (item == Items.IRON_INGOT) return 1.2;
+        if (item == Items.GOLDEN_APPLE) return 12.0;
         if (item == Items.COPPER_INGOT || item == Items.REDSTONE || item == Items.LAPIS_LAZULI
-                || item == Items.QUARTZ || item == Items.AMETHYST_SHARD) return 3.0;
-        if (item == Items.IRON_BLOCK || item == Items.GOLD_BLOCK) return 60.0;
+                || item == Items.QUARTZ || item == Items.AMETHYST_SHARD) return 0.4;
+        if (item == Items.IRON_BLOCK) return 10.8;
+        if (item == Items.GOLD_BLOCK) return 19.8;
 
-        // 5. High-tier consumables & utility items (1..5 CR)
+        // 5. High-tier consumables & utility items
         if (item == Items.ENDER_PEARL || item == Items.BLAZE_ROD || item == Items.EXPERIENCE_BOTTLE
-                || item == Items.GOLDEN_CARROT || item == Items.POTION) return 4.0;
+                || item == Items.GOLDEN_CARROT || item == Items.POTION) return 1.5;
         if (item == Items.COOKED_BEEF || item == Items.COOKED_PORKCHOP || item == Items.CAKE
-                || item == Items.FIREWORK_ROCKET || item == Items.ARROW) return 1.5;
+                || item == Items.FIREWORK_ROCKET || item == Items.ARROW) return 0.2;
 
-        // 6. Common blocks & miscellaneous items (0.2~0.5 CR)
-        return stack.isDamageableItem() ? 5.0 * durabilityRatio : 0.3;
+        // 6. Common blocks & miscellaneous items (minimal salvage value so junk cannot print CR)
+        return stack.isDamageableItem() ? 1.5 * durabilityRatio : 0.05;
     }
 
     public static final String TAG_DEBT_COLLECTOR = "mc_stock_market_debt_collector";
@@ -124,33 +127,42 @@ public class DebtEnforcementHandler {
                 || stack.is(ModItems.DAILY_NEWSPAPER.get());
     }
 
+    private static boolean isHardAsset(ItemStack stack) {
+        if (stack.is(Items.EMERALD) || stack.is(Items.DIAMOND) || stack.is(Items.NETHERITE_INGOT)
+                || stack.is(Items.EMERALD_BLOCK) || stack.is(Items.DIAMOND_BLOCK) || stack.is(Items.NETHERITE_BLOCK)) {
+            return true;
+        }
+        var cert = stack.get(com.leif.mcstockmarket.registry.ModDataComponents.CERTIFICATE_DATA.get());
+        return cert != null && cert.shares() > 0;
+    }
+
     private static double armorMaterialValue(ArmorItem armor) {
         var mat = armor.getMaterial();
-        if (mat.is(ArmorMaterials.NETHERITE)) return 600.0;
-        if (mat.is(ArmorMaterials.DIAMOND)) return 120.0;
-        if (mat.is(ArmorMaterials.GOLD)) return 20.0;
-        if (mat.is(ArmorMaterials.IRON)) return 15.0;
-        if (mat.is(ArmorMaterials.CHAIN)) return 3.0;
-        return 1.0;
+        if (mat.is(ArmorMaterials.NETHERITE)) return 450.0;
+        if (mat.is(ArmorMaterials.DIAMOND)) return 80.0;
+        if (mat.is(ArmorMaterials.GOLD)) return 10.0;
+        if (mat.is(ArmorMaterials.IRON)) return 6.0;
+        if (mat.is(ArmorMaterials.CHAIN)) return 2.0;
+        return 0.5;
     }
 
     private static double toolTierValue(TieredItem tool) {
         var tier = tool.getTier();
-        if (tier == Tiers.NETHERITE) return 600.0;
-        if (tier == Tiers.DIAMOND) return 120.0;
-        if (tier == Tiers.GOLD) return 20.0;
-        if (tier == Tiers.IRON) return 15.0;
-        if (tier == Tiers.STONE) return 3.0;
-        return 1.0;
+        if (tier == Tiers.NETHERITE) return 450.0;
+        if (tier == Tiers.DIAMOND) return 80.0;
+        if (tier == Tiers.GOLD) return 10.0;
+        if (tier == Tiers.IRON) return 6.0;
+        if (tier == Tiers.STONE) return 0.5;
+        return 0.25;
     }
 
     /**
      * Performs complete overdue asset seizure on an online player:
-     * 1) Cash CR + (optional) force-sold stocks
+     * 1) Cash CR + force-sold stocks + force-closed leveraged/FX margin + clawed-back pending online orders
      * 2) Precious gems (Emerald/Diamond/Netherite) across main+offhand
      * 3) Offhand + main inventory items
      * 4) Worn armor slots (4 slots)
-     * Strictly exempts mc_stock_market:stock_phone and online_shop_terminal.
+     * Strictly exempts stock_phone, online_shop_terminal, guide_book, and daily_newspaper.
      */
     public static boolean enforceSeizureOnPlayer(ServerPlayer player, StockMarketSavedData data, EngineConfig cfg) {
         MarketEngine engine = data.getEngine();
@@ -161,7 +173,16 @@ public class DebtEnforcementHandler {
         List<String> receiptParts = new ArrayList<>();
         double totalSurplusReturned = 0.0;
 
-        // Step 1: Cash + Stock holdings
+        // Step 0 (v2.0.0 Anti-Asset-Hiding): Claw back in-transit Online Shop orders before inventory seizure!
+        double clawedOnline = data.getVendingMarket().forceCancelPlayerOrdersForDebt(player.getUUID());
+        if (clawedOnline > 0.01) {
+            double paid = loan.applyPayment(clawedOnline);
+            double leftover = clawedOnline - paid;
+            if (leftover > 0.01) acc.addBalance(leftover);
+            receiptParts.add(String.format("Online Orders %.1f CR", clawedOnline));
+        }
+
+        // Step 1: Cash + Stock holdings + active Leveraged/FX margin positions
         FinanceService.AccountLiquidationReport acctRep =
                 FinanceService.liquidateAccountCashAndStocksForDebt(engine, acc, cfg);
         if (acctRep.cashSeized() > 0.01) {
@@ -229,7 +250,7 @@ public class DebtEnforcementHandler {
             ItemStack stack = slots.get(i);
             if (stack.isEmpty() || isExempt(stack)) continue;
 
-            boolean isHard = stack.is(Items.EMERALD) || stack.is(Items.DIAMOND) || stack.is(Items.NETHERITE_INGOT);
+            boolean isHard = isHardAsset(stack);
             if (hardCurrencyOnly && !isHard) continue;
 
             double unitVal = evaluateUnitValue(stack, engine, cfg);
@@ -241,7 +262,8 @@ public class DebtEnforcementHandler {
             double credit = take * unitVal;
             double applied = loan.applyPayment(credit);
             double surplus = credit - applied;
-            if (surplus > 0.01) {
+            // v2.0.0 Fix: Only hard currencies/stock certificates return cash CR change (no junk liquidation mint!)
+            if (isHard && surplus > 0.01) {
                 acc.addBalance(surplus);
                 surplusTotal += surplus;
             }
@@ -251,7 +273,6 @@ public class DebtEnforcementHandler {
             if (stack.isEmpty()) {
                 slots.set(i, ItemStack.EMPTY);
             }
-            // Show true item valuation (credit) so players see consistent per-unit prices + explicit change
             receiptParts.add(String.format("%s x%d (%.1f CR)", itemName, take, credit));
         }
         return surplusTotal;

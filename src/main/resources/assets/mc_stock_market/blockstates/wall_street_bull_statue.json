@@ -1,0 +1,36 @@
+{
+  "variants": {
+    "facing=north,bear_variant=false": {
+      "model": "mc_stock_market:block/wall_street_bull_statue",
+      "y": 0
+    },
+    "facing=east,bear_variant=false": {
+      "model": "mc_stock_market:block/wall_street_bull_statue",
+      "y": 90
+    },
+    "facing=south,bear_variant=false": {
+      "model": "mc_stock_market:block/wall_street_bull_statue",
+      "y": 180
+    },
+    "facing=west,bear_variant=false": {
+      "model": "mc_stock_market:block/wall_street_bull_statue",
+      "y": 270
+    },
+    "facing=north,bear_variant=true": {
+      "model": "mc_stock_market:block/wall_street_bear_statue",
+      "y": 0
+    },
+    "facing=east,bear_variant=true": {
+      "model": "mc_stock_market:block/wall_street_bear_statue",
+      "y": 90
+    },
+    "facing=south,bear_variant=true": {
+      "model": "mc_stock_market:block/wall_street_bear_statue",
+      "y": 180
+    },
+    "facing=west,bear_variant=true": {
+      "model": "mc_stock_market:block/wall_street_bear_statue",
+      "y": 270
+    }
+  }
+}

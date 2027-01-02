@@ -79,6 +79,7 @@ public class StockMarketSavedData extends SavedData {
     }
 
     public static StockMarketSavedData get(MinecraftServer server) {
+        com.leif.mcstockmarket.events.VendingRegistryCatalogBridge.ensurePopulated();
         ServerLevel overworld = server.overworld();
         return overworld.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
     }
@@ -95,6 +96,11 @@ public class StockMarketSavedData extends SavedData {
         tag.putString("macro_season", engine.getMacroSeason().getId());
         tag.putLong("macro_start_day", engine.getMacroSeasonStartDay());
         tag.putInt("newspaper_edition", engine.getNewspaperEdition());
+        tag.putBoolean("market_open", engine.isMarketOpen());
+        tag.putInt("trading_day_count", engine.getTradingDayCount());
+        tag.putInt("breaker_ticks", engine.getCircuitBreakerRemainingTicks());
+        tag.putBoolean("breaker_today", engine.isCircuitBreakerTriggeredToday());
+        tag.putLong("last_board_day", engine.getLastBoardProposalDay());
 
         // Stocks
         CompoundTag stocksTag = new CompoundTag();
@@ -103,7 +109,12 @@ public class StockMarketSavedData extends SavedData {
             CompoundTag st = new CompoundTag();
             st.putDouble("price", s.getPrice());
             st.putDouble("prev_price", s.getPrevPrice());
+            st.putDouble("day_open", s.getDayOpenPrice());
             st.putDouble("sentiment", s.getSentiment());
+            st.putDouble("overnight_sentiment", s.getOvernightSentiment());
+            st.putInt("board_defense_days", s.getBoardDefenseDays());
+            st.putInt("buyback_buffer_days", s.getBuybackBufferDays());
+            st.putDouble("valuation_boost", s.getValuationBoostPct());
             st.putString("regime", s.getRegime().name());
             st.putInt("regime_rem", s.getRegimeCyclesRemaining());
             st.putBoolean("st_status", s.isStStatus());
@@ -269,10 +280,63 @@ public class StockMarketSavedData extends SavedData {
             at.putBoolean("has_vend_buy", acc.hasVendingBuy());
             at.putBoolean("has_vend_sell", acc.hasVendingSell());
             at.putBoolean("received_newspaper", acc.hasReceivedNewspaper());
+            at.putDouble("daily_bkc_sub", acc.getDailyBkcSubsidyCr());
+            at.putDouble("daily_mob_bounty", acc.getDailyMobBountyCr());
+
+            // v2.0.0 Short-Term Option Contracts
+            ListTag optList = new ListTag();
+            for (com.leif.mcstockmarket.core.OptionContract opt : acc.getOptionContracts()) {
+                CompoundTag ot = new CompoundTag();
+                ot.putUUID("id", opt.getContractId());
+                ot.putString("stock", opt.getStockId().getCode());
+                ot.putString("dir", opt.getDirection().name());
+                ot.putString("tier", opt.getTier().name());
+                ot.putString("tenor", opt.getTenor().name());
+                ot.putDouble("entry", opt.getEntryPrice());
+                ot.putDouble("strike", opt.getStrikePrice());
+                ot.putDouble("prem", opt.getPremiumCr());
+                ot.putDouble("mult", opt.getPayoutMultiplier());
+                ot.putLong("open_day", opt.getOpenedDay());
+                ot.putLong("exp_day", opt.getExpiryTradingDay());
+                optList.add(ot);
+            }
+            at.put("options", optList);
+
+            // v2.0.0 Personal Net Worth History (for experimental Profit Curve Frame)
+            ListTag nwList = new ListTag();
+            for (Double nw : acc.getNetWorthHistory()) {
+                CompoundTag nt = new CompoundTag();
+                nt.putDouble("v", nw);
+                nwList.add(nt);
+            }
+            at.put("net_worth_hist", nwList);
 
             accountsList.add(at);
         }
         tag.put("accounts", accountsList);
+
+        // v2.0.0 Active Board of Directors Proposals
+        ListTag propList = new ListTag();
+        for (com.leif.mcstockmarket.core.BoardProposal bp : engine.getActiveProposals()) {
+            if (bp.isResolved()) continue;
+            CompoundTag pt = new CompoundTag();
+            pt.putUUID("id", bp.getProposalId());
+            pt.putString("stock", bp.getStockId().getCode());
+            pt.putString("kind", bp.getKind().name());
+            pt.putLong("created_day", bp.getCreatedTradingDay());
+            pt.putLong("exp_day", bp.getExpiresTradingDay());
+            ListTag vList = new ListTag();
+            for (Map.Entry<UUID, Boolean> ve : bp.getVotes().entrySet()) {
+                CompoundTag vt = new CompoundTag();
+                vt.putUUID("pid", ve.getKey());
+                vt.putBoolean("a", ve.getValue());
+                vt.putInt("w", bp.getVoteWeights().getOrDefault(ve.getKey(), 1));
+                vList.add(vt);
+            }
+            pt.put("votes", vList);
+            propList.add(pt);
+        }
+        tag.put("board_proposals", propList);
 
         // NewsEventEngine persistence (active rumors & next scheduled macro news)
         CompoundTag newsTag = new CompoundTag();
@@ -378,6 +442,11 @@ public class StockMarketSavedData extends SavedData {
             if (tag.contains("newspaper_edition", Tag.TAG_INT)) {
                 engine.setNewspaperEdition(tag.getInt("newspaper_edition"));
             }
+            if (tag.contains("market_open")) engine.setMarketOpen(tag.getBoolean("market_open"));
+            if (tag.contains("trading_day_count")) engine.setTradingDayCount(tag.getInt("trading_day_count"));
+            if (tag.contains("breaker_ticks")) engine.setCircuitBreakerRemainingTicks(tag.getInt("breaker_ticks"));
+            if (tag.contains("breaker_today")) engine.setCircuitBreakerTriggeredToday(tag.getBoolean("breaker_today"));
+            if (tag.contains("last_board_day")) engine.setLastBoardProposalDay(tag.getLong("last_board_day"));
 
             // Stocks
             if (tag.contains("stocks", Tag.TAG_COMPOUND)) {
@@ -390,7 +459,12 @@ public class StockMarketSavedData extends SavedData {
                     StockState state = engine.getStock(id);
                     state.setPrice(st.contains("price") ? st.getDouble("price") : id.getBasePrice());
                     state.setPrevPrice(st.contains("prev_price") ? st.getDouble("prev_price") : state.getPrice());
+                    state.setDayOpenPrice(st.contains("day_open") ? st.getDouble("day_open") : state.getPrice());
                     state.setSentiment(st.getDouble("sentiment"));
+                    state.setOvernightSentiment(st.getDouble("overnight_sentiment"));
+                    state.setBoardDefenseDays(st.getInt("board_defense_days"));
+                    state.setBuybackBufferDays(st.getInt("buyback_buffer_days"));
+                    state.setValuationBoostPct(st.getDouble("valuation_boost"));
                     try {
                         state.setRegime(MarketRegime.valueOf(st.getString("regime")));
                     } catch (IllegalArgumentException ignored) {
@@ -548,8 +622,57 @@ public class StockMarketSavedData extends SavedData {
                 acc.setHasVendingBuy(at.getBoolean("has_vend_buy"));
                 acc.setHasVendingSell(at.getBoolean("has_vend_sell"));
                 acc.setReceivedNewspaper(at.getBoolean("received_newspaper"));
+                acc.setDailyBkcSubsidyCr(at.getDouble("daily_bkc_sub"));
+                acc.setDailyMobBountyCr(at.getDouble("daily_mob_bounty"));
+
+                ListTag optList = at.getList("options", Tag.TAG_COMPOUND);
+                for (int j = 0; j < optList.size(); j++) {
+                    CompoundTag ot = optList.getCompound(j);
+                    StockId.fromCode(ot.getString("stock")).ifPresent(sid -> {
+                        try {
+                            UUID oid = ot.hasUUID("id") ? ot.getUUID("id") : UUID.randomUUID();
+                            var dir = com.leif.mcstockmarket.core.OptionContract.Direction.valueOf(ot.getString("dir"));
+                            var tier = com.leif.mcstockmarket.core.OptionContract.Tier.fromCode(ot.getString("tier"));
+                            var tenor = com.leif.mcstockmarket.core.OptionContract.Tenor.fromCode(ot.getString("tenor"));
+                            acc.getOptionContracts().add(new com.leif.mcstockmarket.core.OptionContract(
+                                    oid, sid, dir, tier, tenor,
+                                    ot.getDouble("entry"), ot.getDouble("strike"),
+                                    ot.getDouble("prem"), ot.getDouble("mult"),
+                                    ot.getLong("open_day"), ot.getLong("exp_day")));
+                        } catch (IllegalArgumentException ignored) {}
+                    });
+                }
+
+                ListTag nwList = at.getList("net_worth_hist", Tag.TAG_COMPOUND);
+                if (!nwList.isEmpty()) {
+                    acc.getNetWorthHistory().clear();
+                    for (int j = 0; j < nwList.size(); j++) {
+                        acc.recordNetWorthSample(nwList.getCompound(j).getDouble("v"));
+                    }
+                }
 
                 engine.getAccounts().put(uuid, acc);
+            }
+
+            // v2.0.0 Active Board Proposals
+            engine.getActiveProposals().clear();
+            ListTag propList = tag.getList("board_proposals", Tag.TAG_COMPOUND);
+            for (int i = 0; i < propList.size(); i++) {
+                CompoundTag pt = propList.getCompound(i);
+                StockId.fromCode(pt.getString("stock")).ifPresent(sid -> {
+                    UUID pid = pt.hasUUID("id") ? pt.getUUID("id") : UUID.randomUUID();
+                    var kind = com.leif.mcstockmarket.core.BoardProposal.Kind.fromCode(pt.getString("kind"));
+                    var bp = new com.leif.mcstockmarket.core.BoardProposal(pid, sid, kind,
+                            pt.getLong("created_day"), pt.getLong("exp_day"));
+                    ListTag vList = pt.getList("votes", Tag.TAG_COMPOUND);
+                    for (int j = 0; j < vList.size(); j++) {
+                        CompoundTag vt = vList.getCompound(j);
+                        if (vt.hasUUID("pid")) {
+                            bp.castVote(vt.getUUID("pid"), vt.getBoolean("a"), vt.getInt("w"));
+                        }
+                    }
+                    engine.getActiveProposals().add(bp);
+                });
             }
 
             // NewsEventEngine persistence
@@ -571,6 +694,9 @@ public class StockMarketSavedData extends SavedData {
                                     rt.getInt("tmpl"), rt.getInt("resolve"))));
                 }
             }
+
+            // Populate full vanilla registry survival vending pool before rotating!
+            com.leif.mcstockmarket.events.VendingRegistryCatalogBridge.ensurePopulated();
 
             // VendingMarketService persistence
             if (tag.contains("vending_market", Tag.TAG_COMPOUND)) {

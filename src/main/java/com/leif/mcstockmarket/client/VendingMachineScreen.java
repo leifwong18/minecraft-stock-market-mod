@@ -318,7 +318,7 @@ public class VendingMachineScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(g, mouseX, mouseY, partialTick);
+        g.fill(0, 0, this.width, this.height, 0xA0000000);
         StockMarketScreen.drawMcWindow(g, winX, winY, winW, winH);
         StockMarketScreen.drawMcRecessed(g, winX + 5, winY + 5, winW - 10, topBarH - 4, CRT_BAR);
 

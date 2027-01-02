@@ -20,6 +20,11 @@ public class StockState {
     private int belowBankruptcyThresholdCycles;
     private double currentCycleVolume;
     private double weeklyEventScore;
+    private double overnightSentiment;
+    private double dayOpenPrice;
+    private int boardDefenseDays;
+    private int buybackBufferDays;
+    private double valuationBoostPct;
     private final Deque<Double> recentWeeklyScores = new ArrayDeque<>();
     private final Deque<Candle> history = new ArrayDeque<>();
 
@@ -27,7 +32,12 @@ public class StockState {
         this.id = id;
         this.price = id.getBasePrice();
         this.prevPrice = id.getBasePrice();
+        this.dayOpenPrice = id.getBasePrice();
         this.sentiment = 0.0;
+        this.overnightSentiment = 0.0;
+        this.boardDefenseDays = 0;
+        this.buybackBufferDays = 0;
+        this.valuationBoostPct = 0.0;
         this.regime = MarketRegime.SIDEWAYS;
         this.regimeCyclesRemaining = 15;
         this.stStatus = false;
@@ -78,6 +88,27 @@ public class StockState {
         if (Double.isFinite(delta)) {
             this.sentiment = Math.max(-500.0, Math.min(500.0, this.sentiment + delta));
         }
+    }
+
+    public double getOvernightSentiment() { return overnightSentiment; }
+    public void setOvernightSentiment(double v) { this.overnightSentiment = Double.isFinite(v) ? Math.max(-300.0, Math.min(300.0, v)) : 0.0; }
+    public void addOvernightSentiment(double delta) { if (Double.isFinite(delta)) setOvernightSentiment(this.overnightSentiment + delta); }
+
+    public double getDayOpenPrice() { return dayOpenPrice > 0.0 ? dayOpenPrice : price; }
+    public void setDayOpenPrice(double v) { this.dayOpenPrice = Double.isFinite(v) && v > 0.0 ? Math.max(MIN_PRICE, v) : this.price; }
+
+    public int getBoardDefenseDays() { return boardDefenseDays; }
+    public void setBoardDefenseDays(int days) { this.boardDefenseDays = Math.max(0, days); }
+
+    public int getBuybackBufferDays() { return buybackBufferDays; }
+    public void setBuybackBufferDays(int days) { this.buybackBufferDays = Math.max(0, days); }
+
+    public double getValuationBoostPct() { return valuationBoostPct; }
+    public void setValuationBoostPct(double pct) { this.valuationBoostPct = Double.isFinite(pct) ? Math.max(-0.15, Math.min(0.15, pct)) : 0.0; }
+    public void addValuationBoostPct(double delta) { if (Double.isFinite(delta)) setValuationBoostPct(this.valuationBoostPct + delta); }
+
+    public double getEffectiveBasePrice() {
+        return id.getBasePrice() * (1.0 + valuationBoostPct);
     }
 
     public MarketRegime getRegime() {

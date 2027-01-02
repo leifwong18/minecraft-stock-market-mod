@@ -34,6 +34,10 @@ public final class ClientHooks {
                 mc.setScreen(new BlackMarketScreen());
             } else if (initialTab == ModNetwork.TAB_NEWSPAPER) {
                 mc.setScreen(new DailyNewspaperScreen());
+            } else if (initialTab == ModNetwork.TAB_BOARD_MEETING) {
+                mc.setScreen(new BoardMeetingScreen());
+            } else if (initialTab == ModNetwork.TAB_REDSTONE_SENSOR) {
+                mc.setScreen(new RedstoneSensorScreen());
             } else {
                 mc.setScreen(new StockMarketScreen(initialTab));
             }
@@ -55,6 +59,8 @@ public final class ClientHooks {
             relicScreen.refreshFromSync();
         } else if (mc.screen instanceof BlackMarketScreen bmScreen) {
             bmScreen.refreshFromSync();
+        } else if (mc.screen instanceof BoardMeetingScreen boardScreen) {
+            boardScreen.refreshFromSync();
         }
     }
 

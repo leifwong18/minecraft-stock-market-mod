@@ -32,9 +32,10 @@ public class PositionsScreen extends Screen {
     private static final int FILTER_SPOT = 1;
     private static final int FILTER_STOCK_CONTRACTS = 2;
     private static final int FILTER_FX_CONTRACTS = 3;
+    private static final int FILTER_OPTIONS = 4;
 
     private record PosRow(
-            String kind,       // "SPOT", "STOCK_CONTRACT", "FX_CONTRACT"
+            String kind,       // "SPOT", "STOCK_CONTRACT", "FX_CONTRACT", "OPTION"
             String id,         // stockCode or UUID
             String tag,
             String symbol,
@@ -123,6 +124,21 @@ public class PositionsScreen extends Screen {
                         fp.pnl(), "CLOSE_FX_POS"));
             }
         }
+        if (activeFilter == FILTER_ALL || activeFilter == FILTER_OPTIONS) {
+            for (ClientMarketData.OptionEntry opt : ClientMarketData.options()) {
+                String dir = "CALL".equals(opt.direction())
+                        ? Component.translatable("gui.mc_stock_market.opt.call_short").getString()
+                        : Component.translatable("gui.mc_stock_market.opt.put_short").getString();
+                boolean itm = opt.inTheMoney();
+                double estPnl = itm ? (opt.premium() * opt.multiplier() - opt.premium()) : -opt.premium();
+                out.add(new PosRow("OPTION", opt.id(),
+                        String.format("[%s %.1fx]", dir, opt.multiplier()),
+                        opt.stockCode(),
+                        String.format("%.0fCR", opt.premium()),
+                        String.format("K%.1f D%d %s", opt.strike(), opt.expiryDay(), itm ? "ITM" : "OTM"),
+                        estPnl, "AUTO"));
+            }
+        }
         return out;
     }
 
@@ -136,15 +152,24 @@ public class PositionsScreen extends Screen {
     private void rebuildDynamicWidgets() {
         this.clearWidgets();
 
-        // Filter buttons on left: [All] [Spot] [Stock Contracts] [FX Contracts]
+        // Board Meeting button in the summary bar (right side)
+        int boardCount = ClientMarketData.boardProposals().size();
+        Component boardLbl = boardCount > 0
+                ? Component.translatable("gui.mc_stock_market.board.btn_n", boardCount)
+                : Component.translatable("gui.mc_stock_market.board.btn");
+        addRenderableWidget(Button.builder(boardLbl, b -> sendAction("OPEN_BOARD", "", 0))
+                .bounds(winX + winW - 95, summaryY + 2, 87, 16).build());
+
+        // Filter buttons on left: [All] [Spot] [Stock] [FX] [Options]
         String[] filterKeys = {
                 "gui.mc_stock_market.pos.filter_all",
                 "gui.mc_stock_market.pos.filter_spot",
                 "gui.mc_stock_market.pos.filter_stock_contracts",
-                "gui.mc_stock_market.pos.filter_fx_contracts"
+                "gui.mc_stock_market.pos.filter_fx_contracts",
+                "gui.mc_stock_market.pos.filter_options"
         };
         int fx = winX + 7;
-        int[] widths = {42, 46, 70, 66};
+        int[] widths = {36, 40, 60, 56, 54};
         for (int i = 0; i < filterKeys.length; i++) {
             final int idx = i;
             Button fb = Button.builder(Component.translatable(filterKeys[i]), b -> {
@@ -154,7 +179,7 @@ public class PositionsScreen extends Screen {
             }).bounds(fx, controlsY, widths[i], 15).build();
             fb.active = (activeFilter != idx);
             addRenderableWidget(fb);
-            fx += widths[i] + 3;
+            fx += widths[i] + 2;
         }
 
         List<PosRow> rows = collectRows();
@@ -164,7 +189,7 @@ public class PositionsScreen extends Screen {
         if (currentPage < 0) currentPage = 0;
 
         // Close-All Contracts button on far right
-        int closeAllW = 76;
+        int closeAllW = 72;
         int closeAllX = winX + winW - 7 - closeAllW;
         Button closeAllBtn = Button.builder(Component.translatable("gui.mc_stock_market.pos.close_all"), b -> {
             if (!ClientMarketData.leveragedPositions().isEmpty()) {
@@ -178,14 +203,14 @@ public class PositionsScreen extends Screen {
         addRenderableWidget(closeAllBtn);
 
         // Pagination [<] page [>]
-        int nextX = closeAllX - 20;
-        int prevX = nextX - 48;
+        int nextX = closeAllX - 19;
+        int prevX = nextX - 46;
         Button prevBtn = Button.builder(Component.literal("<"), b -> {
             if (currentPage > 0) {
                 currentPage--;
                 rebuildDynamicWidgets();
             }
-        }).bounds(prevX, controlsY, 16, 15).build();
+        }).bounds(prevX, controlsY, 15, 15).build();
         prevBtn.active = currentPage > 0;
         addRenderableWidget(prevBtn);
 
@@ -194,15 +219,16 @@ public class PositionsScreen extends Screen {
                 currentPage++;
                 rebuildDynamicWidgets();
             }
-        }).bounds(nextX, controlsY, 16, 15).build();
+        }).bounds(nextX, controlsY, 15, 15).build();
         nextBtn.active = currentPage < totalPages - 1;
         addRenderableWidget(nextBtn);
 
-        // Per-row Close / Sell-All buttons inside spacious table
+        // Per-row Close / Sell-All buttons inside spacious table (Options settle automatically)
         int start = currentPage * perPage;
         int end = Math.min(rows.size(), start + perPage);
         for (int i = start; i < end; i++) {
             PosRow row = rows.get(i);
+            if ("OPTION".equals(row.kind())) continue;
             int ry = tableY + 16 + (i - start) * 18;
             Component btnLbl = "SPOT".equals(row.kind())
                     ? Component.translatable("gui.mc_stock_market.pos.sell_all_short")
@@ -241,7 +267,7 @@ public class PositionsScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(g, mouseX, mouseY, partialTick);
+        g.fill(0, 0, this.width, this.height, 0xA0000000);
 
         // Top Mode Tabs (Positions active = 3)
         StockMarketScreen.renderTopModeTabs(g, this.font, winX, winY, winW, 3, mouseX, mouseY);
@@ -292,7 +318,7 @@ public class PositionsScreen extends Screen {
                 stockContracts,
                 fxContracts,
                 String.format("%+.1f", unreal));
-        g.drawString(this.font, this.font.plainSubstrByWidth(summary.getString(), winW - 22),
+        g.drawString(this.font, this.font.plainSubstrByWidth(summary.getString(), winW - 112),
                 winX + 11, summaryY + 6, StockMarketScreen.priceColorLightStatic(unreal), true);
     }
 
@@ -303,8 +329,8 @@ public class PositionsScreen extends Screen {
         int curPage = Math.max(0, Math.min(totalPages - 1, currentPage));
 
         // Page indicator centered between [<] and [>]
-        int closeAllX = winX + winW - 7 - 76;
-        int pageCenterX = closeAllX - 20 - 16;
+        int closeAllX = winX + winW - 7 - 72;
+        int pageCenterX = closeAllX - 19 - 15;
         String pStr = (curPage + 1) + "/" + totalPages;
         g.drawString(this.font, pStr, pageCenterX - this.font.width(pStr) / 2, controlsY + 4, MC_INK, false);
 
@@ -335,13 +361,22 @@ public class PositionsScreen extends Screen {
             if ((i - start) % 2 == 1) {
                 g.fill(winX + 10, ry - 3, winX + winW - 10, ry + 13, 0x18FFFFFF);
             }
-            int tagCol = "SPOT".equals(r.kind()) ? 0xFF38BDF8 : ("FX_CONTRACT".equals(r.kind()) ? GOLD : 0xFFE879F9);
+            int tagCol = switch (r.kind()) {
+                case "SPOT" -> 0xFF38BDF8;
+                case "FX_CONTRACT" -> GOLD;
+                case "OPTION" -> 0xFF4ADE80;
+                default -> 0xFFE879F9;
+            };
             g.drawString(this.font, r.tag(), colTag, ry, tagCol, true);
             g.drawString(this.font, r.symbol(), colSym, ry, TEXT_LIGHT, true);
             g.drawString(this.font, r.qtyText(), colQty, ry, TEXT_LIGHT, true);
             g.drawString(this.font, r.priceText(), colPrice, ry, TEXT_MUTED, true);
-            String pnlStr = String.format("%+.2f CR", r.pnl());
+            String pnlStr = String.format("%+.1f CR", r.pnl());
             g.drawString(this.font, pnlStr, colPnl, ry, StockMarketScreen.priceColorLightStatic(r.pnl()), true);
+            if ("OPTION".equals(r.kind())) {
+                Component autoLbl = Component.translatable("gui.mc_stock_market.opt.auto_settle");
+                g.drawString(this.font, autoLbl, winX + winW - 54, ry, GOLD, true);
+            }
         }
     }
 }

@@ -47,11 +47,12 @@ public class StockMarketScreen extends Screen {
     static final int LIVE_GREEN_BRIGHT = 0xFF4ADE80;
     static final int LIVE_GREEN_SOFT = 0xFF22C55E;
 
-    // 4 Clean Stock Exchange Tabs (Positions promoted to top 4th Mode Tab!)
+    // 5 Clean Stock Exchange Tabs (Positions promoted to top 4th Mode Tab!)
     private static final int TAB_TRADE = 0;
     private static final int TAB_ORDERS = 1;
     private static final int TAB_PERKS = 2;
     private static final int TAB_HISTORY = 3;
+    private static final int TAB_OPTIONS = 4;
 
     static final int MODE_TAB_GAP = 4;
     static final int CHART_SLOTS = 40;
@@ -67,6 +68,13 @@ public class StockMarketScreen extends Screen {
     private String tradeQtyText = "10";
     private EditBox qtyBox;
 
+    // v2.0.0 Short-Term Binary Options UI state
+    private boolean optionCall = true;
+    private int optionTierIdx = 0; // 0=T1(+-3%), 1=T2(+-6%), 2=T3(+-10%)
+    private boolean optionThreeDay = false;
+    private String optionPremText = "100";
+    private EditBox optionPremBox;
+
     private int winX, winY, winW, winH;
     private int leftW, rightX, rightW;
     private int topBarH = 28;
@@ -77,7 +85,7 @@ public class StockMarketScreen extends Screen {
 
     public StockMarketScreen(int initialTab) {
         super(Component.translatable("gui.mc_stock_market.title"));
-        this.activeTab = Math.max(0, Math.min(3, initialTab));
+        this.activeTab = Math.max(0, Math.min(4, initialTab));
     }
 
     @Override
@@ -129,7 +137,12 @@ public class StockMarketScreen extends Screen {
         if (qtyBox != null) {
             tradeQtyText = qtyBox.getValue();
         }
+        boolean premWasFocused = optionPremBox != null && optionPremBox.isFocused();
+        if (optionPremBox != null) {
+            optionPremText = optionPremBox.getValue();
+        }
         qtyBox = null;
+        optionPremBox = null;
         this.clearWidgets();
         TraderRank rank = currentRank();
 
@@ -154,12 +167,13 @@ public class StockMarketScreen extends Screen {
             ).bounds(rightX + rightW - 120, btnY, 35, 14).build());
         }
 
-        // 4 Clean Stock Exchange Tabs
+        // 5 Clean Stock Exchange Tabs (Trade | Orders | Perks | History | Options)
         String[] tabKeys = {
                 "gui.mc_stock_market.tab.trade",
                 "gui.mc_stock_market.tab.orders",
                 "gui.mc_stock_market.tab.perks",
-                "gui.mc_stock_market.tab.history"
+                "gui.mc_stock_market.tab.history",
+                "gui.mc_stock_market.tab.options"
         };
         int tabW = (rightW - 6) / tabKeys.length;
         for (int i = 0; i < tabKeys.length; i++) {
@@ -178,6 +192,7 @@ public class StockMarketScreen extends Screen {
             case TAB_ORDERS -> buildOrderButtons(bodyY);
             case TAB_PERKS -> buildPerksButtons(bodyY);
             case TAB_HISTORY -> {}
+            case TAB_OPTIONS -> buildOptionsWidgets(bodyY, premWasFocused);
         }
     }
 
@@ -355,6 +370,114 @@ public class StockMarketScreen extends Screen {
         }
     }
 
+    private void buildOptionsWidgets(int bodyY, boolean restoreFocus) {
+        ClientMarketData.StockEntry stock = selectedStock();
+        if (stock == null) return;
+
+        int row1Y = bodyY + 17;
+        int dirW = 42;
+        Button callBtn = Button.builder(Component.translatable("gui.mc_stock_market.opt.call_short"), b -> {
+            optionCall = true;
+            rebuildDynamicWidgets();
+        }).bounds(rightX + 4, row1Y, dirW, 14).build();
+        callBtn.active = !optionCall;
+        addRenderableWidget(callBtn);
+
+        Button putBtn = Button.builder(Component.translatable("gui.mc_stock_market.opt.put_short"), b -> {
+            optionCall = false;
+            rebuildDynamicWidgets();
+        }).bounds(rightX + 4 + dirW + 2, row1Y, dirW, 14).build();
+        putBtn.active = optionCall;
+        addRenderableWidget(putBtn);
+
+        // 3 Tiers: ±3% / ±6% / ±10%
+        int tierX = rightX + 4 + dirW * 2 + 8;
+        String[] tierLabels = {"±3%", "±6%", "±10%"};
+        int tierW = 30;
+        for (int i = 0; i < 3; i++) {
+            final int ti = i;
+            Button tb = Button.builder(Component.literal(tierLabels[i]), b -> {
+                optionTierIdx = ti;
+                rebuildDynamicWidgets();
+            }).bounds(tierX + i * (tierW + 2), row1Y, tierW, 14).build();
+            tb.active = (optionTierIdx != ti);
+            addRenderableWidget(tb);
+        }
+
+        // Tenor toggle: Today Close vs 3-Day Close
+        int tenorX = tierX + 3 * (tierW + 2) + 4;
+        int tenorW = Math.max(46, rightX + rightW - 4 - tenorX);
+        Component tenorLbl = Component.translatable(optionThreeDay
+                ? "gui.mc_stock_market.opt.tenor_3d" : "gui.mc_stock_market.opt.tenor_1d");
+        addRenderableWidget(Button.builder(tenorLbl, b -> {
+            optionThreeDay = !optionThreeDay;
+            rebuildDynamicWidgets();
+        }).bounds(tenorX, row1Y, tenorW, 14).build());
+
+        // Row 2: Premium EditBox (20..2000 CR) + quick [200] + [Buy Option]
+        int row2Y = bodyY + 35;
+        int boxX = rightX + 54;
+        int buyBtnW = 92;
+        int boxW = Math.max(60, rightX + rightW - 6 - buyBtnW - 4 - boxX);
+        optionPremBox = new EditBox(this.font, boxX, row2Y, boxW, 14,
+                Component.translatable("gui.mc_stock_market.opt.prem_lbl"));
+        optionPremBox.setMaxLength(5);
+        optionPremBox.setFilter(s -> s.isEmpty() || s.matches("\\d{1,5}"));
+        optionPremBox.setValue(optionPremText);
+        optionPremBox.setResponder(s -> optionPremText = s);
+        addRenderableWidget(optionPremBox);
+        if (restoreFocus) {
+            this.setFocused(optionPremBox);
+            optionPremBox.setFocused(true);
+        }
+
+        Button buyOptBtn = Button.builder(Component.translatable("gui.mc_stock_market.opt.buy_btn"), b -> {
+            double prem = parseOptionPremium();
+            String dir = optionCall ? "CALL" : "PUT";
+            String tier = switch (optionTierIdx) {
+                case 1 -> "AGGRESSIVE";
+                case 2 -> "MOONSHOT";
+                default -> "CONSERVATIVE";
+            };
+            String tenor = optionThreeDay ? "THREE_DAY" : "INTRADAY";
+            sendAction("BUY_OPTION", stock.code() + "|" + dir + "|" + tier + "|" + tenor, 0, prem, 0);
+        }).bounds(rightX + rightW - 4 - buyBtnW, row2Y, buyBtnW, 14).build();
+        buyOptBtn.active = ClientMarketData.marketOpen() && ClientMarketData.breakerRemaining() <= 0;
+        addRenderableWidget(buyOptBtn);
+    }
+
+    private double parseOptionPremium() {
+        if (optionPremText == null || optionPremText.isBlank()) return 100.0;
+        try {
+            return Math.max(20.0, Math.min(2000.0, Double.parseDouble(optionPremText.trim())));
+        } catch (NumberFormatException e) {
+            return 100.0;
+        }
+    }
+
+    private double optionDeltaPct() {
+        return switch (optionTierIdx) {
+            case 1 -> 0.06;
+            case 2 -> 0.10;
+            default -> 0.03;
+        };
+    }
+
+    private double optionMultiplier() {
+        if (!optionThreeDay) {
+            return switch (optionTierIdx) {
+                case 1 -> 3.3;
+                case 2 -> 5.2;
+                default -> 2.0;
+            };
+        }
+        return switch (optionTierIdx) {
+            case 1 -> 2.8;
+            case 2 -> 4.2;
+            default -> 1.8;
+        };
+    }
+
     private void sendAction(String action, String symbol, int qty, double auxVal, int auxInt) {
         PacketDistributor.sendToServer(new TradeActionPayload(action, symbol, qty, auxVal, auxInt));
     }
@@ -406,7 +529,7 @@ public class StockMarketScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(g, mouseX, mouseY, partialTick);
+        g.fill(0, 0, this.width, this.height, 0xA0000000);
 
         renderTopModeTabs(g, this.font, winX, winY, winW, 0, mouseX, mouseY);
         drawMcWindow(g, winX, winY, winW, winH);
@@ -433,6 +556,10 @@ public class StockMarketScreen extends Screen {
                 drawMcRecessed(g, rightX + 4, bodyY + 29, rightW - 8, 34, CRT_BAR);
             }
             case TAB_HISTORY -> drawMcRecessed(g, rightX + 4, bodyY, rightW - 8, bH - 2, CRT_BAR);
+            case TAB_OPTIONS -> {
+                drawMcRecessed(g, rightX + 4, bodyY, rightW - 8, 15, CRT_BAR);
+                drawMcRecessed(g, rightX + 4, bodyY + 52, rightW - 8, Math.max(26, bH - 54), CRT_BAR);
+            }
         }
 
         int ty = winY + winH - tickerH - 3;
@@ -506,20 +633,28 @@ public class StockMarketScreen extends Screen {
         g.drawString(this.font, line1, winX + 27, winY + 7, pnlColor, true);
 
         boolean pulse = ((System.currentTimeMillis() / 900L) % 2L) == 0L;
-        String liveText = Component.translatable("gui.mc_stock_market.hud.live_badge").getString();
+        boolean mOpen = ClientMarketData.marketOpen();
+        long remSec = ClientMarketData.ticksToTransition() / 20L;
+        String mmss = String.format("%d:%02d", remSec / 60L, remSec % 60L);
+        String statusText = mOpen
+                ? Component.translatable("gui.mc_stock_market.hud.market_open", mmss).getString()
+                : Component.translatable("gui.mc_stock_market.hud.market_closed", mmss).getString();
         String cleanRank = stripFormatting(Component.translatable(rank.getTranslationKey()).getString());
-        String rightMeta = String.format("[%s] %s | ER:%dd",
-                cleanRank, Component.translatable(modeKey).getString(), earnDaysRem);
+        String rightMeta = String.format("D%d [%s] %s",
+                ClientMarketData.tradingDayCount(), cleanRank, Component.translatable(modeKey).getString());
         int metaW = this.font.width(rightMeta);
-        int liveW = this.font.width(liveText);
+        int statusW = this.font.width(statusText);
         int metaX = winX + winW - metaW - 10;
         g.drawString(this.font, rightMeta, metaX, winY + 7, GOLD, true);
-        g.drawString(this.font, liveText, metaX - liveW - 6, winY + 7,
-                pulse ? LIVE_GREEN_BRIGHT : LIVE_GREEN_SOFT, true);
+        int statusCol = mOpen ? (pulse ? LIVE_GREEN_BRIGHT : LIVE_GREEN_SOFT) : (pulse ? 0xFFFBBF24 : 0xFFD97706);
+        g.drawString(this.font, statusText, metaX - statusW - 6, winY + 7, statusCol, true);
 
         if (ClientMarketData.breakerRemaining() > 0) {
             g.drawString(this.font, Component.translatable("gui.mc_stock_market.breaker_banner",
                     ClientMarketData.breakerRemaining()), winX + 27, winY + 18, 0xFFFF6B6B, true);
+        } else if (!mOpen) {
+            g.drawString(this.font, Component.translatable("gui.mc_stock_market.hud.night_closed_hint"),
+                    winX + 27, winY + 18, 0xFFFBBF24, true);
         } else if (ClientMarketData.loanTotalDebt() > 0.01) {
             int col = ClientMarketData.loanOverdue() ? 0xFFFF5555 : 0xFFFFB84D;
             Component debtText = Component.translatable(
@@ -529,7 +664,7 @@ public class StockMarketScreen extends Screen {
         } else {
             String hot = ClientMarketData.hotStock();
             Component sub = (hot != null && !hot.isBlank())
-                    ? Component.translatable("gui.mc_stock_market.hud.hot_sector", hot, ClientMarketData.cycleCount())
+                    ? Component.translatable("gui.mc_stock_market.hud.hot_sector", hot, earnDaysRem)
                     : Component.translatable("gui.mc_stock_market.subtitle", ClientMarketData.cycleCount());
             g.drawString(this.font, sub, winX + 27, winY + 18, TEXT_MUTED, true);
         }
@@ -746,7 +881,39 @@ public class StockMarketScreen extends Screen {
             case TAB_ORDERS -> renderOrdersBody(g, bodyY);
             case TAB_PERKS -> renderPerksBody(g, bodyY);
             case TAB_HISTORY -> renderHistoryBody(g, bodyY);
+            case TAB_OPTIONS -> renderOptionsBody(g, bodyY);
         }
+    }
+
+    private void renderOptionsBody(GuiGraphics g, int bodyY) {
+        ClientMarketData.StockEntry s = selectedStock();
+        if (s == null) return;
+        double delta = optionDeltaPct();
+        double strike = optionCall ? s.price() * (1.0 + delta) : s.price() * (1.0 - delta);
+        double prem = parseOptionPremium();
+        double mult = optionMultiplier();
+        double payout = prem * mult;
+
+        Component topLine = Component.translatable("gui.mc_stock_market.opt.header",
+                s.code(), String.format("%.2f", s.price()), ClientMarketData.options().size());
+        g.drawString(this.font, this.font.plainSubstrByWidth(topLine.getString(), rightW - 14),
+                rightX + 8, bodyY + 3, GOLD, true);
+
+        g.drawString(this.font, Component.translatable("gui.mc_stock_market.opt.prem_lbl"),
+                rightX + 6, bodyY + 38, MC_INK, false);
+
+        Component strikeLine = Component.translatable(
+                optionCall ? "gui.mc_stock_market.opt.preview_call" : "gui.mc_stock_market.opt.preview_put",
+                String.format("%.2f", strike),
+                String.format("%.1fx", mult),
+                String.format("%.1f", payout));
+        g.drawString(this.font, this.font.plainSubstrByWidth(strikeLine.getString(), rightW - 16),
+                rightX + 8, bodyY + 56, optionCall ? LIVE_GREEN_BRIGHT : 0xFFFF7A7A, true);
+
+        Component safeNote = Component.translatable("gui.mc_stock_market.opt.safe_note",
+                String.format("%.0f", prem));
+        g.drawString(this.font, this.font.plainSubstrByWidth(safeNote.getString(), rightW - 16),
+                rightX + 8, bodyY + 67, TEXT_MUTED, true);
     }
 
     private void renderTradeBody(GuiGraphics g, int bodyY) {
@@ -765,7 +932,9 @@ public class StockMarketScreen extends Screen {
             g.drawString(this.font, this.font.plainSubstrByWidth(hold.getString(), rightW - 74),
                     rightX + 8, bodyY + 3, priceColorLight(pnl), true);
 
-            int openContracts = ClientMarketData.leveragedPositions().size() + ClientMarketData.fxPositions().size();
+            int openContracts = ClientMarketData.leveragedPositions().size()
+                    + ClientMarketData.fxPositions().size()
+                    + ClientMarketData.options().size();
             if (openContracts > 0) {
                 Component cBadge = Component.translatable("gui.mc_stock_market.trade.contracts_hint", openContracts);
                 g.drawString(this.font, cBadge, rightX + rightW - 8 - this.font.width(cBadge), bodyY + 3, GOLD, true);
@@ -918,7 +1087,9 @@ public class StockMarketScreen extends Screen {
      */
     static void renderTopModeTabs(GuiGraphics g, Font font, int winX, int winY, int winW,
                                   int activeMode, int mouseX, int mouseY) {
-        int openContracts = ClientMarketData.leveragedPositions().size() + ClientMarketData.fxPositions().size();
+        int openContracts = ClientMarketData.leveragedPositions().size()
+                + ClientMarketData.fxPositions().size()
+                + ClientMarketData.options().size();
         Component[] labels = {
                 Component.translatable("gui.mc_stock_market.mode.exchange"),
                 Component.translatable("gui.mc_stock_market.mode.fx"),

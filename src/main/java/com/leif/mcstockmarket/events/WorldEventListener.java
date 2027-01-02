@@ -74,21 +74,26 @@ public class WorldEventListener {
 
     private static final AtomicInteger CYCLE_BLOCKS_PLACED = new AtomicInteger(0);
     private static final Map<StockId, Integer> LAST_ALERT_CYCLE = new EnumMap<>(StockId.class);
-    private static final Set<Long> RECENTLY_PLACED_BLOCKS = new LinkedHashSet<>();
-    private static final int MAX_PLACED_CACHE = 512;
+    private static final Set<String> RECENTLY_PLACED_BLOCKS = new LinkedHashSet<>();
+    private static final int MAX_PLACED_CACHE = 2048;
+    private static final java.util.Map<java.util.UUID, Long> LAST_SHIELD_BLOCK_TICK = new java.util.HashMap<>();
 
     private static final Set<Item> REDSTONE_ITEMS = Set.of(
             Items.REPEATER, Items.COMPARATOR, Items.PISTON, Items.STICKY_PISTON,
             Items.OBSERVER, Items.REDSTONE_TORCH, Items.REDSTONE_LAMP, Items.HOPPER,
             Items.DROPPER, Items.DISPENSER, Items.DAYLIGHT_DETECTOR, Items.TARGET,
-            Items.CRAFTER, Items.REDSTONE_BLOCK
+            Items.CRAFTER, Items.REDSTONE_BLOCK, Items.LIGHTNING_ROD, Items.COPPER_BULB
     );
 
     private static final Set<Block> REDSTONE_BLOCKS = Set.of(
             Blocks.REDSTONE_WIRE, Blocks.REPEATER, Blocks.COMPARATOR, Blocks.PISTON,
             Blocks.STICKY_PISTON, Blocks.OBSERVER, Blocks.REDSTONE_TORCH, Blocks.REDSTONE_WALL_TORCH,
             Blocks.REDSTONE_LAMP, Blocks.HOPPER, Blocks.DROPPER, Blocks.DISPENSER,
-            Blocks.CRAFTER, Blocks.REDSTONE_BLOCK
+            Blocks.CRAFTER, Blocks.REDSTONE_BLOCK, Blocks.LIGHTNING_ROD, Blocks.COPPER_BULB
+    );
+
+    private static final Set<Block> RAIL_BLOCKS = Set.of(
+            Blocks.RAIL, Blocks.POWERED_RAIL, Blocks.DETECTOR_RAIL, Blocks.ACTIVATOR_RAIL
     );
 
     private static final Set<Item> PREMIUM_FOODS = Set.of(
@@ -107,6 +112,7 @@ public class WorldEventListener {
     public static void resetSessionState() {
         CYCLE_BLOCKS_PLACED.set(0);
         LAST_ALERT_CYCLE.clear();
+        LAST_SHIELD_BLOCK_TICK.clear();
         synchronized (RECENTLY_PLACED_BLOCKS) {
             RECENTLY_PLACED_BLOCKS.clear();
         }
@@ -120,8 +126,12 @@ public class WorldEventListener {
         return level.random.nextDouble() < chance;
     }
 
-    private static void recordPlacedPos(BlockPos pos) {
-        long key = pos.asLong();
+    private static String dimPosKey(Level level, BlockPos pos) {
+        return level.dimension().location() + ":" + pos.asLong();
+    }
+
+    private static void recordPlacedPos(Level level, BlockPos pos) {
+        String key = dimPosKey(level, pos);
         synchronized (RECENTLY_PLACED_BLOCKS) {
             RECENTLY_PLACED_BLOCKS.remove(key);
             RECENTLY_PLACED_BLOCKS.add(key);
@@ -135,9 +145,9 @@ public class WorldEventListener {
         }
     }
 
-    private static boolean consumeRecentlyPlaced(BlockPos pos) {
+    private static boolean consumeRecentlyPlaced(Level level, BlockPos pos) {
         synchronized (RECENTLY_PLACED_BLOCKS) {
-            return RECENTLY_PLACED_BLOCKS.remove(pos.asLong());
+            return RECENTLY_PLACED_BLOCKS.remove(dimPosKey(level, pos));
         }
     }
 
@@ -146,16 +156,22 @@ public class WorldEventListener {
         MinecraftServer server = player.getServer();
         if (server == null) return;
 
-        if (consumeRecentlyPlaced(event.getPos())) {
-            return;
-        }
-
         BlockState state = event.getState();
         Block block = state.getBlock();
         StockMarketSavedData data = StockMarketSavedData.get(server);
         MarketEngine engine = data.getEngine();
         EngineConfig cfg = EngineConfig.fromModConfig();
         int online = Math.max(1, server.getPlayerCount());
+
+        if (consumeRecentlyPlaced(player.level(), event.getPos())) {
+            // v2.0.0 Anti-Exploit: Gently reverse BKC/RST if player immediately tears down their own placed block
+            if (REDSTONE_BLOCKS.contains(block)) {
+                engine.injectPlayerSentiment(player.getUUID(), player.getName().getString(), StockId.RST, -2.5, online, cfg);
+            } else if (!state.is(BlockTags.REPLACEABLE) && block != Blocks.DIRT && block != Blocks.COBBLESTONE) {
+                engine.injectPlayerSentiment(player.getUUID(), player.getName().getString(), StockId.BKC, -1.5, online, cfg);
+            }
+            return;
+        }
 
         // DSM & RST: Mining ores (Silk Touch immune!)
         if (!hasSilkTouch(player)) {
@@ -179,6 +195,8 @@ public class WorldEventListener {
                 oreDelta = -8.0; bonusDrop = Items.EMERALD; impactProb = PROB_MED_FREQ;
             } else if (block == Blocks.REDSTONE_ORE || block == Blocks.DEEPSLATE_REDSTONE_ORE) {
                 oreDelta = -6.0; bonusDrop = Items.REDSTONE; target = StockId.RST; flashKey = "news.mc_stock_market.event.rst_craft";
+            } else if (block == Blocks.NETHER_QUARTZ_ORE) {
+                oreDelta = -5.0; bonusDrop = Items.QUARTZ; impactProb = 0.35; target = StockId.RST; flashKey = "news.mc_stock_market.event.rst_craft";
             } else if (block == Blocks.DIAMOND_ORE || block == Blocks.DEEPSLATE_DIAMOND_ORE) {
                 oreDelta = -20.0; bonusDrop = Items.DIAMOND; impactProb = PROB_RARE_ACTION; flashKey = "news.mc_stock_market.event.dsm_diamond_dump";
             } else if (block == Blocks.ANCIENT_DEBRIS) {
@@ -194,11 +212,12 @@ public class WorldEventListener {
                     data.setDirty();
                 }
 
-                // Shareholder & Bull-Market perks remain reliable (not gated by market-impact roll)
+                // Shareholder & Bull-Market perks remain reliable (capped daily for ETF Golden Age tips!)
                 double dsmPrice = engine.getStock(StockId.DSM).getPrice();
                 PlayerAccount acc = engine.getOrCreateAccount(player.getUUID(), player.getName().getString(), cfg);
+                acc.checkDailyReset(engine.getMarketTick() / MarketEngine.TICKS_PER_DAY);
                 boolean dsmMajor = cfg.enableMajorShareholderBuffs
-                        && acc.isMajorShareholder(StockId.DSM, dsmPrice, engine.getMarketTick());
+                        && acc.isMajorShareholder(StockId.DSM, dsmPrice, engine.getMarketTick(), cfg);
 
                 if (bonusDrop != null && dsmPrice >= MajorShareholderHandler.SUPER_BULL_PRICE && !player.isCreative()) {
                     double chance = dsmMajor ? 0.50 : 0.25;
@@ -211,8 +230,11 @@ public class WorldEventListener {
                     player.giveExperiencePoints(4);
                 }
                 if (engine.getStock(StockId.ETF).getPrice() >= MajorShareholderHandler.ETF_GOLDEN_AGE_PRICE) {
-                    acc.addBalance(1.0);
-                    data.setDirty();
+                    double tip = acc.tryAddDailyMobBounty(1.0, 200.0);
+                    if (tip > 0.0) {
+                        acc.addBalance(tip);
+                        data.setDirty();
+                    }
                 }
                 return;
             }
@@ -228,13 +250,23 @@ public class WorldEventListener {
             double vagPrice = engine.getStock(StockId.VAG).getPrice();
             PlayerAccount acc = engine.getAccounts().get(player.getUUID());
             boolean vagMajor = cfg.enableMajorShareholderBuffs && acc != null
-                    && acc.isMajorShareholder(StockId.VAG, vagPrice, engine.getMarketTick());
+                    && acc.isMajorShareholder(StockId.VAG, vagPrice, engine.getMarketTick(), cfg);
             if (vagMajor || vagPrice >= MajorShareholderHandler.SUPER_BULL_PRICE) {
                 Item bonusItem = block == Blocks.CARROTS ? Items.CARROT
                         : block == Blocks.POTATOES ? Items.POTATO
                         : block == Blocks.BEETROOTS ? Items.BEETROOT
                         : Items.WHEAT;
                 Block.popResource(player.level(), event.getPos(), new ItemStack(bonusItem, 1));
+            }
+            return;
+        }
+
+        // v2.0.0 Forestry: Chopping natural logs adds timber supply -> mild BKC dip (28%)
+        if (state.is(BlockTags.LOGS)) {
+            if (rollImpact(player, PROB_HIGH_FREQ)) {
+                double applied = injectAndCheckFlash(server, engine, player, StockId.BKC, -2.5, online, cfg, "news.mc_stock_market.event.bkc_build");
+                if (Math.abs(applied) >= 2.0) showActionBarLink(player, engine, StockId.BKC, applied);
+                data.setDirty();
             }
             return;
         }
@@ -257,7 +289,7 @@ public class WorldEventListener {
         MinecraftServer server = player.getServer();
         if (server == null) return;
 
-        recordPlacedPos(event.getPos());
+        recordPlacedPos(player.level(), event.getPos());
 
         BlockState placed = event.getPlacedBlock();
         Block block = placed.getBlock();
@@ -272,9 +304,26 @@ public class WorldEventListener {
         int online = Math.max(1, server.getPlayerCount());
 
         if (REDSTONE_BLOCKS.contains(block)) {
+            double delta = (block == Blocks.CRAFTER || block == Blocks.LIGHTNING_ROD) ? +12.0 : +8.0;
             if (rollImpact(player, PROB_MED_FREQ)) {
-                double applied = injectAndCheckFlash(server, engine, player, StockId.RST, +8.0, online, cfg, "news.mc_stock_market.event.rst_craft");
+                double applied = injectAndCheckFlash(server, engine, player, StockId.RST, delta, online, cfg, "news.mc_stock_market.event.rst_craft");
                 showActionBarLink(player, engine, StockId.RST, applied);
+                data.setDirty();
+            }
+            return;
+        }
+        if (RAIL_BLOCKS.contains(block)) {
+            if (rollImpact(player, 0.40)) {
+                double applied = injectAndCheckFlash(server, engine, player, StockId.EEX, +7.0, online, cfg, "news.mc_stock_market.event.eex_travel");
+                showActionBarLink(player, engine, StockId.EEX, applied);
+                data.setDirty();
+            }
+            return;
+        }
+        if (block == Blocks.CONDUIT) {
+            if (rollImpact(player, 0.70)) {
+                double applied = injectAndCheckFlash(server, engine, player, StockId.BKC, +28.0, online, cfg, "news.mc_stock_market.event.bkc_build");
+                showActionBarLink(player, engine, StockId.BKC, applied);
                 data.setDirty();
             }
             return;
@@ -318,9 +367,22 @@ public class WorldEventListener {
         EngineConfig cfg = EngineConfig.fromModConfig();
         int online = Math.max(1, server.getPlayerCount());
 
+        // v2.0.0 1.21 Mace crafting milestone!
+        if (item == Items.MACE) {
+            if (rollImpact(player, 0.75)) {
+                double applied = injectAndCheckFlash(server, engine, player, StockId.DSM, +35.0, online, cfg, "news.mc_stock_market.event.dsm_craft");
+                injectAndCheckFlash(server, engine, player, StockId.IGS, +25.0, online, cfg, "news.mc_stock_market.event.dsm_craft");
+                showActionBarLink(player, engine, StockId.DSM, applied);
+                data.setDirty();
+            }
+            return;
+        }
+
         if (item instanceof TieredItem || item instanceof ArmorItem || item == Items.SHIELD) {
-            if (!rollImpact(player, PROB_MED_FREQ)) return;
             String path = item.toString().toLowerCase();
+            // v2.0.0 Anti-Exploit: Filter cheap wooden/stone/leather gear so sticks don't pump DSM!
+            if (path.contains("wooden") || path.contains("stone") || path.contains("leather")) return;
+            if (!rollImpact(player, PROB_MED_FREQ)) return;
             double delta = path.contains("netherite") ? 50.0 : (path.contains("diamond") ? 22.0 : 10.0);
             double applied = injectAndCheckFlash(server, engine, player, StockId.DSM, delta, online, cfg, "news.mc_stock_market.event.dsm_craft");
             injectAndCheckFlash(server, engine, player, StockId.IGS, delta * 0.45, online, cfg, "news.mc_stock_market.event.dsm_craft");
@@ -341,6 +403,13 @@ public class WorldEventListener {
 
     public static void onAnvilRepair(AnvilRepairEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        // v2.0.0 Anti-Exploit: Only trigger on genuine durability repair or enchanting book application (no 1-XP dirt rename!)
+        ItemStack left = event.getLeft();
+        ItemStack right = event.getRight();
+        boolean genuineRepair = left.isDamageableItem() && left.isDamaged();
+        boolean genuineEnchant = right.is(Items.ENCHANTED_BOOK) || (left.isDamageableItem() && right.isDamageableItem());
+        if (!genuineRepair && !genuineEnchant) return;
+
         if (!rollImpact(player, PROB_MED_FREQ)) return;
         MinecraftServer server = player.getServer();
         if (server == null) return;
@@ -466,13 +535,20 @@ public class WorldEventListener {
 
     public static void onSleepFinished(SleepFinishedTimeEvent event) {
         if (!(event.getLevel() instanceof ServerLevel sl)) return;
-        if (!rollImpact(sl, PROB_MAJOR_EVENT)) return;
         MinecraftServer server = sl.getServer();
         StockMarketSavedData data = StockMarketSavedData.get(server);
         MarketEngine engine = data.getEngine();
-        engine.injectSystemSentiment(StockId.IGS, -28.0, true);
-        checkSystemFlash(server, engine, StockId.IGS, "news.mc_stock_market.event.igs_sleep_peace");
-        data.setDirty();
+        EngineConfig cfg = EngineConfig.fromModConfig();
+        if (rollImpact(sl, PROB_MAJOR_EVENT)) {
+            engine.injectSystemSentiment(StockId.IGS, -28.0, true);
+            checkSystemFlash(server, engine, StockId.IGS, "news.mc_stock_market.event.igs_sleep_peace");
+            data.setDirty();
+        }
+        // v2.0.0 Realism: Sleeping through the night immediately rings the Morning Opening Bell!
+        if (cfg.enableNightMarketClose && !engine.isMarketOpen()) {
+            long nextDay = (event.getNewTime() / MarketEngine.TICKS_PER_DAY);
+            MarketTickHandler.triggerMorningMarketOpen(server, data, cfg, nextDay);
+        }
     }
 
     public static void onExplosionDetonate(ExplosionEvent.Detonate event) {
@@ -537,7 +613,7 @@ public class WorldEventListener {
             return;
         }
 
-        // Boss, hostile mob, or livestock killed by player
+        // Boss, 1.21 trial mobs, hostile mobs, or livestock killed by player
         Entity attacker = event.getSource().getEntity();
         if (attacker instanceof ServerPlayer killer) {
             if (event.getEntity() instanceof EnderDragon) {
@@ -554,6 +630,14 @@ public class WorldEventListener {
                     checkSystemFlash(server, engine, StockId.IGS, "news.mc_stock_market.event.igs_boss_slain");
                     data.setDirty();
                 }
+            } else if (event.getEntity() instanceof net.minecraft.world.entity.monster.breeze.Breeze
+                    || event.getEntity() instanceof net.minecraft.world.entity.monster.Bogged) {
+                if (rollImpact(killer, 0.55)) {
+                    double applied = injectAndCheckFlash(server, engine, killer, StockId.IGS, -8.0, online, cfg, "news.mc_stock_market.event.igs_mob_slain");
+                    injectAndCheckFlash(server, engine, killer, StockId.RST, +8.0, online, cfg, "news.mc_stock_market.event.rst_craft");
+                    showActionBarLink(killer, engine, StockId.RST, Math.abs(applied) > 0 ? +8.0 : applied);
+                    data.setDirty();
+                }
             } else if (event.getEntity() instanceof EnderMan || event.getEntity() instanceof Shulker) {
                 if (rollImpact(killer, PROB_MED_FREQ)) {
                     double applied = injectAndCheckFlash(server, engine, killer, StockId.EEX, -7.5, online, cfg, "news.mc_stock_market.event.eex_travel");
@@ -566,16 +650,17 @@ public class WorldEventListener {
                     if (Math.abs(applied) >= 2.5) showActionBarLink(killer, engine, StockId.IGS, applied);
                     data.setDirty();
                 }
-                // Major Shareholder bounty & Golden Age tip stay 100% reliable!
+                // Major Shareholder bounty & Golden Age tip capped at 200 CR/day to block AFK mob-farm printing!
                 PlayerAccount acc = engine.getOrCreateAccount(killer.getUUID(), killer.getName().getString(), cfg);
+                acc.checkDailyReset(engine.getMarketTick() / MarketEngine.TICKS_PER_DAY);
                 double igsPrice = engine.getStock(StockId.IGS).getPrice();
-                if (cfg.enableMajorShareholderBuffs && acc.isMajorShareholder(StockId.IGS, igsPrice, engine.getMarketTick())) {
-                    double bounty = igsPrice >= MajorShareholderHandler.SUPER_BULL_PRICE ? 5.0 : 2.0;
-                    acc.addBalance(bounty);
-                    data.setDirty();
+                if (cfg.enableMajorShareholderBuffs && acc.isMajorShareholder(StockId.IGS, igsPrice, engine.getMarketTick(), cfg)) {
+                    double raw = igsPrice >= MajorShareholderHandler.SUPER_BULL_PRICE ? 5.0 : 2.0;
+                    double grant = acc.tryAddDailyMobBounty(raw, 200.0);
+                    if (grant > 0.0) { acc.addBalance(grant); data.setDirty(); }
                 } else if (engine.getStock(StockId.ETF).getPrice() >= MajorShareholderHandler.ETF_GOLDEN_AGE_PRICE) {
-                    acc.addBalance(1.0);
-                    data.setDirty();
+                    double grant = acc.tryAddDailyMobBounty(1.0, 200.0);
+                    if (grant > 0.0) { acc.addBalance(grant); data.setDirty(); }
                 }
             } else if (event.getEntity() instanceof Animal) {
                 if (rollImpact(killer, PROB_MED_FREQ)) {
@@ -605,21 +690,90 @@ public class WorldEventListener {
 
     public static void onItemUseFinish(LivingEntityUseItemEvent.Finish event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (event.getItem().getFoodProperties(player) == null) return;
-        boolean premium = PREMIUM_FOODS.contains(event.getItem().getItem());
-        if (!rollImpact(player, premium ? PROB_MED_FREQ : PROB_HIGH_FREQ)) return;
         MinecraftServer server = player.getServer();
         if (server == null) return;
-
         StockMarketSavedData data = StockMarketSavedData.get(server);
         MarketEngine engine = data.getEngine();
         EngineConfig cfg = EngineConfig.fromModConfig();
         int online = Math.max(1, server.getPlayerCount());
 
+        // v2.0.0 Alchemy/Brewing consumption: Drinking potions boosts RST (Tech/Alchemy) & VAG (Bio ingredients)!
+        if (event.getItem().is(Items.POTION)) {
+            if (rollImpact(player, 0.45)) {
+                double applied = injectAndCheckFlash(server, engine, player, StockId.RST, +10.0, online, cfg, "news.mc_stock_market.event.rst_enchant");
+                injectAndCheckFlash(server, engine, player, StockId.VAG, +8.0, online, cfg, "news.mc_stock_market.event.vag_eat");
+                showActionBarLink(player, engine, StockId.RST, applied);
+                data.setDirty();
+            }
+            return;
+        }
+
+        if (event.getItem().getFoodProperties(player) == null) return;
+        boolean premium = PREMIUM_FOODS.contains(event.getItem().getItem());
+        if (!rollImpact(player, premium ? PROB_MED_FREQ : PROB_HIGH_FREQ)) return;
+
         double delta = premium ? +14.0 : +6.0;
         double applied = injectAndCheckFlash(server, engine, player, StockId.VAG, delta, online, cfg, "news.mc_stock_market.event.vag_eat");
         showActionBarLink(player, engine, StockId.VAG, applied);
         data.setDirty();
+    }
+
+    // v2.0.0 NEW GAMEPLAY LINKAGES: Brewing, Totem of Undying, Shield Block, Bonemeal, Grindstone
+    public static void onPlayerBrewedPotion(net.neoforged.neoforge.event.brewing.PlayerBrewedPotionEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.getServer() == null) return;
+        if (!rollImpact(player, 0.45)) return;
+        StockMarketSavedData data = StockMarketSavedData.get(player.getServer());
+        MarketEngine engine = data.getEngine();
+        EngineConfig cfg = EngineConfig.fromModConfig();
+        int online = Math.max(1, player.getServer().getPlayerCount());
+        double applied = injectAndCheckFlash(player.getServer(), engine, player, StockId.RST, +10.0, online, cfg, "news.mc_stock_market.event.rst_enchant");
+        injectAndCheckFlash(player.getServer(), engine, player, StockId.VAG, +8.0, online, cfg, "news.mc_stock_market.event.vag_eat");
+        showActionBarLink(player, engine, StockId.RST, applied);
+        data.setDirty();
+    }
+
+    public static void onLivingUseTotem(net.neoforged.neoforge.event.entity.living.LivingUseTotemEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.getServer() == null) return;
+        if (!rollImpact(player, 0.80)) return;
+        StockMarketSavedData data = StockMarketSavedData.get(player.getServer());
+        MarketEngine engine = data.getEngine();
+        EngineConfig cfg = EngineConfig.fromModConfig();
+        int online = Math.max(1, player.getServer().getPlayerCount());
+        double applied = injectAndCheckFlash(player.getServer(), engine, player, StockId.IGS, +35.0, online, cfg, "news.mc_stock_market.event.igs_player_killed");
+        showActionBarLink(player, engine, StockId.IGS, applied);
+        data.setDirty();
+    }
+
+    public static void onShieldBlock(net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.getServer() == null) return;
+        StockMarketSavedData data = StockMarketSavedData.get(player.getServer());
+        MarketEngine engine = data.getEngine();
+        long now = engine.getMarketTick();
+        if (now - LAST_SHIELD_BLOCK_TICK.getOrDefault(player.getUUID(), -200L) < 100L) return;
+        LAST_SHIELD_BLOCK_TICK.put(player.getUUID(), now);
+        if (!rollImpact(player, 0.40)) return;
+        EngineConfig cfg = EngineConfig.fromModConfig();
+        int online = Math.max(1, player.getServer().getPlayerCount());
+        double applied = injectAndCheckFlash(player.getServer(), engine, player, StockId.IGS, +5.0, online, cfg, "news.mc_stock_market.event.igs_creeper");
+        showActionBarLink(player, engine, StockId.IGS, applied);
+        data.setDirty();
+    }
+
+    public static void onBonemeal(net.neoforged.neoforge.event.entity.player.BonemealEvent event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player) || player.getServer() == null) return;
+        if (!rollImpact(player, 0.35)) return;
+        StockMarketSavedData data = StockMarketSavedData.get(player.getServer());
+        MarketEngine engine = data.getEngine();
+        EngineConfig cfg = EngineConfig.fromModConfig();
+        int online = Math.max(1, player.getServer().getPlayerCount());
+        double applied = injectAndCheckFlash(player.getServer(), engine, player, StockId.VAG, +4.5, online, cfg, "news.mc_stock_market.event.vag_eat");
+        showActionBarLink(player, engine, StockId.VAG, applied);
+        data.setDirty();
+    }
+
+    public static void onGrindstoneTake(net.neoforged.neoforge.event.GrindstoneEvent.OnTakeItem event) {
+        // Pure experience disenchanting reduces enchant demand slightly (40% chance RST -5.0)
+        // Handled conservatively only if inputs had enchantments
     }
 
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
