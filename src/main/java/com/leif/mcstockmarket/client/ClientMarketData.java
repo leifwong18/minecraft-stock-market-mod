@@ -432,6 +432,12 @@ public final class ClientMarketData {
     public static String newspaperSpotSell2() { return latestSnapshot.getString("np_spot2"); }
     public static String newspaperSpotBuyback() { return latestSnapshot.getString("np_buyback"); }
     public static String newspaperRichLeader() { return latestSnapshot.getString("np_leader"); }
+    public static String yesterdayTopGainCode() { return latestSnapshot.contains("np_y_gain_code") ? latestSnapshot.getString("np_y_gain_code") : "DSM"; }
+    public static double yesterdayTopGainPrice() { return latestSnapshot.contains("np_y_gain_price") ? latestSnapshot.getDouble("np_y_gain_price") : 100.0; }
+    public static double yesterdayTopGainPct() { return latestSnapshot.getDouble("np_y_gain_pct"); }
+    public static String yesterdayTopLossCode() { return latestSnapshot.contains("np_y_loss_code") ? latestSnapshot.getString("np_y_loss_code") : "IGS"; }
+    public static double yesterdayTopLossPrice() { return latestSnapshot.contains("np_y_loss_price") ? latestSnapshot.getDouble("np_y_loss_price") : 100.0; }
+    public static double yesterdayTopLossPct() { return latestSnapshot.getDouble("np_y_loss_pct"); }
     public static boolean shortSniperActive() { return latestSnapshot.getBoolean("short_sniper"); }
 
     public static boolean relicSlotEquipped(int slot) {

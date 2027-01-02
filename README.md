@@ -7,7 +7,7 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-52A535?style=for-the-badge)](https://www.minecraft.net/)
 [![NeoForge](https://img.shields.io/badge/NeoForge-21.1%2B-F27405?style=for-the-badge)](https://neoforged.net/)
 [![Java](https://img.shields.io/badge/Java-21-007396?style=for-the-badge)](https://adoptium.net/)
-[![Version](https://img.shields.io/badge/Version-v2.0.0-2563EB?style=for-the-badge)](https://github.com/leifwong18/minecraft-stock-market-mod/releases/tag/v2.0.0)
+[![Version](https://img.shields.io/badge/Version-v2.1.0-2563EB?style=for-the-badge)](https://github.com/leifwong18/minecraft-stock-market-mod/releases/tag/v2.1.0)
 [![License](https://img.shields.io/badge/License-MIT-7C3AED?style=for-the-badge)](#license)
 
 **Languages / 語言切換**  
@@ -23,7 +23,7 @@
 
 ### Table of Contents (English)
 - [1. Items, Blocks, Financial Relics, Ruin Loot & NPCs](#1-items-blocks-financial-relics-ruin-loot--npcs)
-- [2. Six Financial Halls, Board Voting, Binary Options & Full-Registry Shop](#2-six-financial-halls-board-voting-binary-options--full-registry-shop)
+- [2. Four Trading Halls, Board Voting, Binary Options & 3-Tab Full-Registry Shop](#2-four-trading-halls-board-voting-binary-options--3-tab-full-registry-shop)
 - [3. Listed Companies, ETF & Two-Tier Shareholder Perks](#3-listed-companies-etf--two-tier-shareholder-perks)
 - [4. Realistic Daily K-Lines, Night Closure, Pricing Engine & Math Formulas](#4-realistic-daily-k-lines-night-closure-pricing-engine--math-formulas)
 - [5. What Gameplay Actions Move the Market? (Exact Probabilities & Sentiment)](#5-what-gameplay-actions-move-the-market-exact-probabilities--sentiment)
@@ -41,7 +41,7 @@ Built with dozens of custom 16×16 Minecraft pixel-art textures and **100% crisp
 | **Portable Stock Terminal** (`stock_phone`) | 5× Iron Ingot + 1× Glass Pane + 1× Redstone + 1× Emerald | Right-click anywhere to open the financial terminal; **permanently exempt from overdue debt seizure**. |
 | **Exchange Terminal** (`stock_terminal`) | 6× Iron Block + 1× Glass + 1× Portable Terminal + 1× Redstone Block | Placeable trading workstation; also serves as the **Securities Broker villager's POI workstation**. |
 | **Wall Market LED Screen** (`stock_led_board`) | 5× Iron Ingot + 1× Glowstone Dust + 2× Redstone + 1× Comparator (yields `2`) | Seamless multi-block OLED wall up to **`6×4`** (`96`-block render distance) displaying live `● OPEN / 🌙 CLOSED / HALT` badges and trading day; **Right-Click** opens a dedicated zero-blur config screen to select display mode (Overview / Big K-Line / FX Wall), tracked symbol, and redstone alert rules. |
-| **Stock Redstone Sensor** (`stock_redstone_sensor`) | 1× Observer + 1× Comparator + 4× Redstone + 2× Iron Ingot + 1× Emerald | **New in v2.0.0**: Right-click to configure 4 redstone output modes (`ABOVE` threshold → 15, `BELOW` threshold → 15, `CHANGE_ANALOG` 0–15, `MARKET_STATUS` 0 Open / 5 Night / 10 Winter / 15 Breaker). Zero-lag 40-tick updates drive lamps, note blocks, and pistons! |
+| **Stock Redstone Sensor** (`stock_redstone_sensor`) | 1× Observer + 1× Comparator + 4× Redstone + 2× Iron Ingot + 1× Emerald | **New in v2.1.0**: Right-click to configure 4 redstone output modes (`ABOVE` threshold → 15, `BELOW` threshold → 15, `CHANGE_ANALOG` 0–15, `MARKET_STATUS` 0 Open / 5 Night / 10 Winter / 15 Breaker). Zero-lag 40-tick updates drive lamps, note blocks, and pistons! |
 | **CR Self-Service Vending Machine** (`cr_vending_machine`) | 2× Iron Block + 2× Glass + 2× Emerald + 1× Chest + 2× Redstone (also generates in villages/ruins) | **`1×2` tall** cabinet; dynamically rotates **36 daily sell + 20 daily buyback** offers from the entire safe vanilla survival item registry with stock- and macro-linked prices; includes a **Multiplayer NBT Free Market**. |
 | **Handheld Online Shop Terminal** (`online_shop_terminal`) | 4× Iron Ingot + 1× Ender Pearl + 1× Glass Pane + 2× Emerald + 1× Paper | Order vending items from anywhere (`5%` shipping, `3–25 CR`); **same-day orders bundle into 1 single-slot Express Parcel with 50% extra shipping refunded** and an unboxing animation; **exempt from debt seizure**; orders & refunds probabilistically move **EEX**. |
 | **Daily Financial Newspaper** (`daily_newspaper`) | 3× Paper + 1× Ink Sac + 1× Emerald (or 1-click top tab / inventory view) | Crisp zero-blur broadsheet showing macro season, top gainers/losers, vending spotlights, richest trader, and headlines. |
@@ -51,26 +51,26 @@ Built with dozens of custom 16×16 Minecraft pixel-art textures and **100% crisp
 | **Play Guide Book** (`stock_guide_book`) | Free on first join (or 1× Book + 1× Emerald) | 10-chapter interactive multilingual handbook covering trading, probabilities, perks, and redstone automation. |
 | **Securities Broker Villager** (Custom Counter NPC) | Place an Exchange Terminal near an unemployed villager (non-invulnerable) | Right-click opens a **standalone Broker Counter UI** (completely replacing vanilla trades): 1-click Insider Tips (`30 CR` or `3 Emeralds`, `70%` / `85%` accuracy with exact landing ETA), CR Financial Supply Shop, and **IGS Iron Golem Security** hiring (actively defends against monsters & Debt Collectors). |
 | **Midnight Black Market Trader** (Underground NPC) | Spawns at night (or `/stock admin blackmarket`) | Sells 5 underground items: **Leaked Earnings Draft** (daily cooldown), **PR Amnesty Letter**, **Express Airdrop Pass**, **Short Sniper Order** (0-fee short + wider liquidation cushion), and Ancient Certificates; **every purchase probabilistically ripples related stocks!** |
-| **Experimental Showcase Module (#6)** | `wall_street_bull_statue` & `profit_curve_frame` (isolated package, toggleable via `enableExperimentalShowcase`) | **Wall Street Bull Statue**: `Shift+Right-Click` toggles Golden Bull / Obsidian Bear; Right-Click prints live macro & sector brief.<br>**Asset Curve Frame**: Wall BER rendering the placer's live net-worth curve; Right-Click toggles Privacy Mode. |
+| **Profit Curve Frame** (`profit_curve_frame`) | Iron Ingot ×4 + Gold Ingot ×2 + Glass Pane ×2 + Redstone ×1 | Official wall-mounted live personal net-worth trend display (3D frame renderer); Right-Click toggles Privacy Mode to hide exact CR numbers while keeping the curve visible. |
 
 ---
 
-### 2. Six Financial Halls, Board Voting, Binary Options & Full-Registry Shop
+### 2. Four Trading Halls, Board Voting, Binary Options & 3-Tab Full-Registry Shop
 
-Six native Minecraft Creative-style top tabs give instant access (`E` or `ESC` closes anytime), with a floating green/red feedback banner on every action:
+Four clean native Minecraft Creative-style top tabs give instant access (`E` or `ESC` closes anytime), with a floating green/red feedback banner on every action (while the **Relic Bar** sits neatly beside the Recipe Book inside your `E` Inventory and the **Daily Newspaper** opens directly from your backpack):
 
 1. **Stock Exchange** (5 clean sub-tabs)
    - **[Trade]**: 40 dense daily OHLC candlesticks (Lv.2+ MA5, Lv.3+ MA10), live `● OPEN / 🌙 CLOSED` countdown & trading day badge; minimalist `Qty EditBox + MAX` with **Long / Short** and **Spot 1x / 2x / 3x / 5x** (full **T+0**, Lv.0 rookies can short immediately).
    - **[Orders]**: **Take-Profit (TP)** and **Stop-Loss (SL)** limit sell orders that execute automatically even while offline.
    - **[Supply & Perks]**: Daily corporate physical supply orders, two-tier shareholder status, certificate withdrawal, and quick IGS guard hiring.
    - **[History]**: Last 20 trades across spot, margin, options, FX, dividends, vending, and supply contracts.
-   - **[Options] (New in v2.0.0)**: Buy **Short-Term Binary `CALL` / `PUT` Options** expiring at **Today's Close** or **3-Day Close**, across 3 strike tiers (`±3%` `2.0×/1.8×`, `±6%` `3.3×/2.8×`, `±10%` `5.2×/4.2×`), `20–2000 CR` premium. **Max loss is strictly capped at your upfront premium — zero liquidation, zero debt!**
+   - **[Options] (New in v2.1.0)**: Buy **Short-Term Binary `CALL` / `PUT` Options** expiring at **Today's Close** or **3-Day Close**, across 3 strike tiers (`±3%` `2.0×/1.8×`, `±6%` `3.3×/2.8×`, `±10%` `5.2×/4.2×`), `20–2000 CR` premium. **Max loss is strictly capped at your upfront premium — zero liquidation, zero debt!**
 2. **Central Bank FX**
    - **[Physical Exchange (Open 24h)]**: Two-way **Emerald (`EMR/CR`), Diamond (`DIA/CR`), Netherite Ingot (`NET/CR`)** ⇄ CR conversion using AMM exponential pricing & stepped slippage; stays open 24h even during night market closure.
    - **[FX Contracts (Market Hours)]**: Open leveraged **Long / Short** currency contracts up to `5x`.
 3. **Commercial Loans**
    - Credit limit, principal, macro-scaled daily interest, and 1-click borrow/repay; overdue loans execute strict asset clawback (pending online orders & leveraged/FX positions → cash → stocks → undervalued inventory salvage; `stock_phone` & `online_shop_terminal` permanently exempt) plus Iron Golem Debt Collectors.
-4. **Positions & Corporate Board Meeting (New in v2.0.0)**
+4. **Positions & Corporate Board Meeting (New in v2.1.0)**
    - Paginated overview of all **Spot / Stock Contracts / FX Contracts / Options** with filter pills, 1-click close, and Close-All.
    - Built-in **[Board Meeting]** button (or `/stock board`): every 2 trading days at close, Tier 2 Board Directors vote on 4 strategic corporate dilemmas (**2.5% Special Cash Dividend vs R&D**, **Share Buyback vs Secondary Offering**, **Defensive Reserve vs High-Stakes M&A**, **ST Restructuring vs Leveraged Turnaround**); single-player resolves immediately, multiplayer tallies share-weighted votes.
 5. **Relic Bar** · **Daily Financial Newspaper**: 1-click zero-blur access from the top tab bar.
@@ -260,11 +260,11 @@ $$
 
 ### 7. Languages, Commands, Test Campus Map & Building from Source
 
-- **4 Built-in Localized Languages (843 keys, 100% parity)**: `en_us` (English), `zh_cn` (Simplified Chinese), `zh_tw` (Traditional Chinese), and `zh_hk` (Cantonese), plus **22 Advancements**.
+- **4 Built-in Localized Languages (842 keys, 100% parity)**: `en_us` (English), `zh_cn` (Simplified Chinese), `zh_tw` (Traditional Chinese), and `zh_hk` (Cantonese), plus **22 Advancements**.
 - **Player Commands**: `/stock list` · `/stock my` · `/stock rank` · `/stock fx` · `/stock fxui` · `/stock loanui` · `/stock pos` · `/stock board` · `/stock relics` · `/stock daily` · `/stock guide` · `/stock buy|sell|short|cover` · `/stock order` · `/stock loan` · `/stock deposit|withdraw` · `/stock cert`
 - **Admin Commands**: `/stock admin open|close` · `/stock admin board <CODE>` · `/stock admin setdirector <player> <CODE>` · `/stock admin step <N>` · `/stock admin setprice|sentiment|limit|news|st|breaker|earnings|macro|vendrefresh|deliver|blackmarket|fx|debt|give|rank|reset`
-- **Official Showcase World**: Download `MC_Stock_Market_TestCampus_v2.0.0.zip` — a neat, orderly 7-zone test campus (`doDaylightCycle = true`) demonstrating every single v1.0–v2.0.0 feature including live Redstone Sensor circuits, Board/Options desk, 1×2 Vending, Black Market, IGS Security arena, and the Experimental Showcase pedestals.
-- **Installation & Source Build**: Install **Minecraft `1.21.1`** + **NeoForge `21.1+`** (Java 21), drop `mc_stock_market-2.0.0.jar` into `mods/`. Build and run all 42 unit tests from source:
+- **Official Showcase World**: Download `MC_Stock_Market_TestCampus_v2.1.0.zip` — a neat, orderly 7-zone test campus (`doDaylightCycle = true`) demonstrating every single v1.0–v2.1.0 feature including live Redstone Sensor circuits, Board/Options desk, 1×2 Vending, Black Market, IGS Security arena, and the official Profit Curve Frame gallery.
+- **Installation & Source Build**: Install **Minecraft `1.21.1`** + **NeoForge `21.1+`** (Java 21), drop `mc_stock_market-2.1.0.jar` into `mods/`. Build and run all 43 unit tests from source:
   ```bash
   ./gradlew clean test build
   ```
@@ -277,7 +277,7 @@ $$
 
 ### 目錄導航（粵語）
 - [一、物品、方塊、金融聖物、遺跡寶藏同 NPC（粵語）](#一物品方塊金融聖物遺跡寶藏同-npc粵語)
-- [二、六大金融大廳、董事會投票、短期期權同全註冊表商場（粵語）](#二六大金融大廳董事會投票短期期權同全註冊表商場粵語)
+- [二、四大交易大廳、董事會投票、短期期權同三頁籤全註冊表商場（粵語）](#二四大交易大廳董事會投票短期期權同三頁籤全註冊表商場粵語)
 - [三、六大上市企業、ETF 同兩級大股東生存反哺（粵語）](#三六大上市企業etf-同兩級大股東生存反哺粵語)
 - [四、現實日 K 線、夜晚收市、定價引擎同核心數學公式（粵語）](#四現實日-k-線夜晚收市定價引擎同核心數學公式粵語)
 - [五、邊啲遊戲行為會影響股市？（粵語完整明細）](#五邊啲遊戲行為會影響股市粵語完整明細)
@@ -295,40 +295,39 @@ $$
 | **手提炒股機** (`stock_phone`) | 鐵錠 ×5 + 玻璃片 ×1 + 紅石 ×1 + 綠寶石 ×1 | 隨時隨地右鍵開金融大廳；**欠債逾期強制抄家清袋時永久豁免唔會被沒收**。 |
 | **交易所終端機** (`stock_terminal`) | 鐵方塊 ×6 + 玻璃 ×1 + 手提炒股機 ×1 + 紅石方塊 ×1 | 擺喺屋企右鍵開交易所；亦係 **證券經紀村民嘅工作台**。 |
 | **牆身大市 LED 芒** (`stock_led_board`) | 鐵錠 ×5 + 螢石粉 ×1 + 紅石 ×2 + 紅石比較器 ×1（出 `2` 塊） | 支援最大 **`6×4`** 無縫 OLED 拼牆（視距 `96` 格），即時顯示 `● 開市 / 🌙 收市 / 熔斷` 同交易日；**普通右鍵**開獨立零模糊設定頁，任轉 3 種模式（大市總覽 / 單股大 K 線 / 央行外匯牆）、監控股票同紅石警報；黐住擺自動拼大兼繼承設定。 |
-| **股市紅石感應器** (`stock_redstone_sensor`) | 偵測器 ×1 + 紅石比較器 ×1 + 紅石 ×4 + 鐵錠 ×2 + 綠寶石 ×1 | **v2.0.0 新增**：右鍵開零模糊設定頁，支援 4 種紅石訊號模式（`股價 >= 門檻` 滿格 15 / `股價 <= 門檻` 滿格 15 / `今日升跌幅 0–15 模擬訊號` / `市場狀態 0開·5休·10寒冬·15熔斷`），每 40 tick 零窒機推紅石燈、音符盒同活塞！ |
+| **股市紅石感應器** (`stock_redstone_sensor`) | 偵測器 ×1 + 紅石比較器 ×1 + 紅石 ×4 + 鐵錠 ×2 + 綠寶石 ×1 | **v2.1.0 新增**：右鍵開零模糊設定頁，支援 4 種紅石訊號模式（`股價 >= 門檻` 滿格 15 / `股價 <= 門檻` 滿格 15 / `今日升跌幅 0–15 模擬訊號` / `市場狀態 0開·5休·10寒冬·15熔斷`），每 40 tick 零窒機推紅石燈、音符盒同活塞！ |
 | **立式 CR 自助售賣機** (`cr_vending_machine`) | 鐵方塊 ×2 + 玻璃 ×2 + 綠寶石 ×2 + 儲物箱 ×1 + 紅石 ×2（亦會自然生成喺村莊/遺跡） | **`1×2` 格高**立式機身；每日由全原版生存註冊表隨機輪換 **36 格貨架 + 20 格回收**，價錢跟對應股票同宏觀週期浮動；多人模式仲有**玩家自由市場**（完整保留附魔/NBT）。 |
 | **手提網購終端** (`online_shop_terminal`) | 鐵錠 ×4 + 終界珍珠 ×1 + 玻璃片 ×1 + 綠寶石 ×2 + 紙 ×1 | 隨時上網落單買售賣機貨（運費 `5%`，`3~25 CR`），**同一日落幾張單自動合併做 1 個單格速遞包裹兼退返 50% 多餘運費**，右鍵拆包裹仲有開箱動畫；**欠債抄家永久豁免**；落單同退單都會按機率影響 **EEX 終界速運**股價。 |
-| **《華爾街財經快報》** (`daily_newspaper`) | 紙 ×3 + 墨囊 ×1 + 綠寶石 ×1（或者喺終端頂部/背包一撳即睇） | 清晰零模糊報紙介面，睇晒今日宏觀週期、升跌幅榜、售賣機抵買推介、首富榜同頭條新聞。 |
+| **《華爾街財經快報》** (`daily_newspaper`) | 紙 ×3 + 墨囊 ×1 + 綠寶石 ×1（背包內直接右鍵打開） | 清晰零模糊報紙介面，睇晒今日宏觀週期、升跌幅榜、售賣機抵買推介、首富榜同頭條新聞。 |
 | **實體股權證** (`stock_certificate`) | 空白證喺遺跡寶箱搵到，或者喺交易所【實業與特權】簽發 | **空白股權證**：右鍵開簽發頁，潛行+右鍵自動將持股最多嘅股票印 1 股出來。<br>**已簽發股權證**（附魔發光）：可以擺展示框或者當面過戶，死咗會跌，右鍵即刻入返倉。 |
-| **金融聖物 & 專屬聖物欄** | 遺跡寶箱 / 黑市罕有執到，擺入終端頂部或者按 `E` 開背包【金融聖物欄】即自動生效（唔使拎上手！） | **黃金算盤** (`golden_abacus`)：交易/平倉/期權手續費 **-30%**；<br>**內幕懷錶** (`insider_pocket_watch`)：經紀貼士準確率 **`70% → 85%`**；<br>**避險護符** (`hedging_talisman`)：暴利稅/斬倉懲罰減半。 |
+| **金融聖物 & 專屬聖物欄** | 遺跡寶箱 / 黑市罕有執到，喺 `E` 鍵背包配方書隔離按【聖物】擺入即自動生效（唔使拎上手！） | **黃金算盤** (`golden_abacus`)：交易/平倉/期權手續費 **-30%**；<br>**內幕懷錶** (`insider_pocket_watch`)：經紀貼士準確率 **`70% → 85%`**；<br>**避險護符** (`hedging_talisman`)：暴利稅/斬倉懲罰減半。 |
 | **塵封股權證 & 陳年垃圾債** | 按難度分層刷喺村莊/沉船（T1）→ 地獄堡壘/堡壘遺跡（T2）→ 終界城/終界船（T3） | 右鍵觸發**精緻火漆蠟封拆封動畫**！隨機開出藍籌股大禮包、高息垃圾債派錢或者廢紙彩蛋。 |
 | **《MC 股市遊玩指南》** (`stock_guide_book`) | 首次入服免費送（或者 書 ×1 + 綠寶石 ×1） | 10 章互動多語言手冊，寫晒交易玩法、升跌機率、大股東同紅石攻略。 |
 | **證券經紀村民**（獨立櫃檯 NPC） | 喺無業村民隔籬擺「交易所終端機」轉職（非無敵） | 普通右鍵直接開**全新獨立證券經紀櫃檯**（徹底取代原版村民交易）：一撳畀 `30 CR` 或者 `3 綠寶石` 買內幕貼士（`70%` 基礎 / 懷錶 `85%`，有精準落地倒數）、CR 直購金融裝備、請 **IGS 鐵魔像私人保鑣**（識主動打收數佬同怪物）。 |
 | **半夜黑市商人**（限時暗盤 NPC） | 夜晚隨機現身（或者 `/stock admin blackmarket`） | 賣 5 樣暗盤秘寶：**洩漏業績草稿**（每日冷卻）、**公關豁免函**、**速遞空投通行證**、**淡倉狙擊密令**（沽空免息免手續費 + 斬倉線更鬆）、塵封股權證；**每次喺黑市買嘢都會按機率震動對應板塊！** |
-| **試運行展示模組（#6）** | `wall_street_bull_statue` / `profit_curve_frame`（獨立封裝，可以喺設定檔 `enableExperimentalShowcase` 一鍵開關） | **華爾街金牛雕像**：`Shift+右鍵` 切換黃金金牛 / 黑曜石大熊形態，右鍵播報宏觀同領升領跌快訊；<br>**身家收益曲線畫框**：牆身即時畫出放置者嘅身家走勢線，右鍵切換私隱模式收埋銀碼。 |
+| **身家收益曲線相框** (`profit_curve_frame`) | 鐵錠 ×4 + 金錠 ×2 + 玻璃片 ×2 + 紅石 ×1 | 正式上線嘅牆身實時淨資產走勢相框，掛喺牆上實時畫出放置者嘅身家收益曲線，右鍵切換私隱模式收埋具體銀碼。 |
 
 ---
 
-### 二、六大金融大廳、董事會投票、短期期權同全註冊表商場（粵語）
+### 二、四大交易大廳、董事會投票、短期期權同三頁籤全註冊表商場（粵語）
 
-視窗頂部有 **6 個原生 MC 創造欄風格頁籤**一撳直達（按 `E` 或 `ESC` 隨時閂），每次落單都會喺頂部彈出醒目綠/紅即時提示橫幅：
+交易終端頂部保留清爽 **4 個原生 MC 創造欄風格頁籤**一撳切換（按 `E` 或 `ESC` 隨時閂，**聖物欄**整合喺 `E` 背包配方書隔離，**財經快報**喺背包右鍵即睇），每次落單都會喺頂部彈出醒目綠/紅即時提示橫幅：
 
 1. **證券交易所**（5 個清爽分頁）
    - **【交易】**：即時睇 40 支日 K 線陰陽燭（Lv.2+ 解鎖 MA5，Lv.3+ 解鎖 MA10）、頂部即時顯示 `● 開市 / 🌙 收市` 倒數同交易日；極簡落單欄 `股數輸入框 + MAX`，任揀 **做多（揸貨）/ 做空（沽空）** 同 **現貨 1x / 2x / 3x / 5x**（全面 **T+0**，Lv.0 新手一開波就可以沽空）。
    - **【掛單】**：設好 **止賺（TP）** 同 **止蝕（SL）** 限價盤，離線照常觸發，下次入服自動報捷。
    - **【實業與特權】**：做每日企業實物供貨單、睇兩級大股東同大牛市狀態、印實體股權證或者快手請 IGS 保鑣。
    - **【紀錄】**：記低最近 20 筆買賣、沽空、期權、外匯、派息、售賣機同供貨流水。
-   - **【期權】（v2.0.0 新增）**：買 **短期二元睇升（CALL）/ 睇跌（PUT）期權**，揀 **今日收市 / 3 日收市** 同 3 檔目標幅（`±3%` 賠率 `2.0×/1.8×` · `±6%` 賠率 `3.3×/2.8×` · `±10%` 賠率 `5.2×/4.2×`），期權金 `20~2000 CR`，**最多輸晒期權金，唔會爆倉、唔會欠債**（收市前 50 秒停買即日單防偷雞）。
+   - **【期權】（v2.1.0 新增）**：買 **短期二元睇升（CALL）/ 睇跌（PUT）期權**，揀 **今日收市 / 3 日收市** 同 3 檔目標幅（`±3%` 賠率 `2.0×/1.8×` · `±6%` 賠率 `3.3×/2.8×` · `±10%` 賠率 `5.2×/4.2×`），期權金 `20~2000 CR`，**最多輸晒期權金，唔會爆倉、唔會欠債**（收市前 50 秒停買即日單防偷雞）。
 2. **央行外匯大廳**
    - **【實物兌換（24h 照開）】**：原版 **綠寶石 (`EMR/CR`)、鑽石 (`DIA/CR`)、獄髓錠 (`NET/CR`)** 同 CR 雙向任換，用 AMM 指數定價加逐粒階梯滑價，夜晚收市照常換得。
    - **【外匯合約（跟股市開收市）】**：用 CR 開匯率 **做多 / 沽空** 孖展合約（最高 `5x`）。
 3. **商業銀行借貸大廳**
    - 睇晒段位額度、欠款本金同跟宏觀週期浮動嘅利率、違約規則同一撳借還；逾期會嚴格按次序追數（先追回未派到嘅網購同孖展/外匯倉，再扣現金、強制斬倉賣股，最後按回收保底價清袋抵債；`stock_phone` 同 `online_shop_terminal` 永久豁免）兼召喚鐵魔像收數佬。
-4. **我的持倉大廳 & 股東董事會（v2.0.0 新增）**
+4. **我的持倉大廳 & 股東董事會（v2.1.0 新增）**
    - 分頁睇晒全部 **現貨 / 股票孖展 / 外匯合約 / 短期期權**，支援分類篩選、單張平倉同一鍵全平。
    - 頂部有 **【董事會開會】** 掣（或者 `/stock board`）：每 2 個交易日收市自動開會，二級董事可以就 4 大公司大計投票（**派 2.5% 特別現金息 vs 豪砸研發**、**回購托價 vs 批股擴產**、**穩陣防禦對沖 vs 豪賭併購**、**ST 重組保殼 vs 槓桿絕地反擊**）；單人投票即刻拍板生效，多人按持股權重計票。
-5. **金融聖物欄** · **《華爾街財經快報》**：一撳開關聖物裝備格同零模糊每日快報。
-6. **全生存註冊表動態售賣機 & 速遞網購**：自動掃描 `BuiltInRegistries.ITEM` 全部安全原版生存物品（嚴格剔除指令方塊/基岩/屏障/生怪蛋等）+ 8 件安全收藏稀品，每日輪換 **36 格在售 + 20 格回收**；未到貨前隨時退單（扣 `20%` 運費手續費，最少 `1 CR`，防白嫖刷市）。
+5. **三頁籤全生存註冊表動態售賣機 & 速遞網購**（`[系統買貨]` | `[系統回收]` | `[自由市場]` 獨立寬敞分頁）：自動掃描 `BuiltInRegistries.ITEM` 全部安全原版生存物品（嚴格剔除指令方塊/基岩/屏障/生怪蛋等）+ 8 件安全收藏稀品，每日輪換 **36 格在售 + 20 格回收**；未到貨前隨時退單（扣 `20%` 運費手續費，最少 `1 CR`，防白嫖刷市）。
 
 ---
 
@@ -514,11 +513,11 @@ $$
 
 ### 七、多語言支援、指令大全、體驗地圖同安裝編譯（粵語）
 
-- **四套原生本地化語言（共 843 條 100% 對齊）**：`zh_cn`（简体中文）· `zh_tw`（繁體中文）· `zh_hk`（粵語）· `en_us`（English），內置 **22 項原版進度成就**。
+- **四套原生本地化語言（共 842 條 100% 對齊）**：`zh_cn`（简体中文）· `zh_tw`（繁體中文）· `zh_hk`（粵語）· `en_us`（English），內置 **22 項原版進度成就**。
 - **玩家指令**：`/stock list` · `/stock my` · `/stock rank` · `/stock fx` · `/stock fxui` · `/stock loanui` · `/stock pos` · `/stock board` · `/stock relics` · `/stock daily` · `/stock guide` · `/stock buy|sell|short|cover` · `/stock order` · `/stock loan` · `/stock deposit|withdraw` · `/stock cert`
 - **管理員指令**：`/stock admin open|close` · `/stock admin board <代碼>` · `/stock admin setdirector <玩家> <代碼>` · `/stock admin step <N>` · `/stock admin setprice|sentiment|limit|news|st|breaker|earnings|macro|vendrefresh|deliver|blackmarket|fx|debt|give|rank|reset`
-- **官方全功能體驗地圖**：配套極簡整齊 7 分區實機存檔 `MC_Stock_Market_TestCampus_v2.0.0.zip`（自然日夜循環、齊晒紅石感應器電路、董事會/期權、1×2 售賣機、黑市、收數保鑣對戰區同試運行金牛雕像）。
-- **安裝同原始碼編譯**：裝好 **Minecraft `1.21.1`** + **NeoForge `21.1+`**（Java 21），喺 Releases 下載 `mc_stock_market-2.0.0.jar` 放入 `mods/` 資料夾；運行全部 42 項單元測試同編譯：
+- **官方全功能體驗地圖**：配套極簡整齊 7 分區實機存檔 `MC_Stock_Market_TestCampus_v2.1.0.zip`（自然日夜循環、齊晒紅石感應器電路、董事會/期權、1×2 售賣機、黑市、收數保鑣對戰區同正式版身家收益曲線相框牆）。
+- **安裝同原始碼編譯**：裝好 **Minecraft `1.21.1`** + **NeoForge `21.1+`**（Java 21），喺 Releases 下載 `mc_stock_market-2.1.0.jar` 放入 `mods/` 資料夾；運行全部 43 項單元測試同編譯：
   ```bash
   ./gradlew clean test build
   ```
@@ -531,7 +530,7 @@ $$
 
 ### 目錄導覽（繁體中文）
 - [一、物品、方塊、金融聖物、遺跡寶藏與 NPC（繁中）](#一物品方塊金融聖物遺跡寶藏與-npc繁中)
-- [二、六大金融大廳、董事會表決、短期選擇權與全註冊表商城（繁中）](#二六大金融大廳董事會表決短期選擇權與全註冊表商城繁中)
+- [二、四大交易大廳、董事會表決、短期選擇權與三頁籤全註冊表商城（繁中）](#二四大交易大廳董事會表決短期選擇權與三頁籤全註冊表商城繁中)
 - [三、六大上市企業、ETF 與兩級大股東生存反哺（繁中）](#三六大上市企業etf-與兩級大股東生存反哺繁中)
 - [四、現實日 K 線、夜間休市、定價引擎與核心數學公式（繁中）](#四現實日-k-線夜間休市定價引擎與核心數學公式繁中)
 - [五、哪些遊戲行為會影響股市？（繁中完整明細）](#五哪些遊戲行為會影響股市繁中完整明細)
@@ -549,40 +548,39 @@ $$
 | **可攜式股市終端** (`stock_phone`) | 鐵錠 ×5 + 玻璃片 ×1 + 紅石 ×1 + 綠寶石 ×1 | 隨身右鍵隨時開啟金融大廳；**貸款逾期強制清包抵債時的永久豁免物品**。 |
 | **交易所終端機** (`stock_terminal`) | 鐵方塊 ×6 + 玻璃 ×1 + 可攜式股市終端 ×1 + 紅石方塊 ×1 | 放置於基地右鍵開啟交易大廳；同時作為 **證券經紀人村民的工作站方塊**。 |
 | **牆面大盤 LED 螢幕** (`stock_led_board`) | 鐵錠 ×5 + 螢石粉 ×1 + 紅石 ×2 + 紅石比較器 ×1（產出 `2` 塊） | 支援橫向 × 縱向最大 **`6×4`** 無縫 OLED 拼幕（視距 `96` 格），即時顯示 `● 開盤 / 🌙 休市 / 熔斷` 狀態與交易日；**普通右鍵**開啟獨立零模糊設定頁，自由切換 3 種模式（全市場總覽 / 單股大 K 線 / 央行外匯牆）、監控標的與紅石告警規則；緊貼放置自動擴幕並繼承設定。 |
-| **股市紅石感測器** (`stock_redstone_sensor`) | 偵測器 ×1 + 紅石比較器 ×1 + 紅石 ×4 + 鐵錠 ×2 + 綠寶石 ×1 | **v2.0.0 新增**：右鍵開啟零模糊設定介面，支援 4 種紅石輸出模式（`股價 >= 閾值` 滿格 15 / `股價 <= 閾值` 滿格 15 / `當日漲跌幅 0–15 類比量` / `市場狀態 0開·5休·10寒冬·15熔斷`），每 40 tick 零卡頓驅動紅石燈、音符盒與活塞！ |
+| **股市紅石感測器** (`stock_redstone_sensor`) | 偵測器 ×1 + 紅石比較器 ×1 + 紅石 ×4 + 鐵錠 ×2 + 綠寶石 ×1 | **v2.1.0 新增**：右鍵開啟零模糊設定介面，支援 4 種紅石輸出模式（`股價 >= 閾值` 滿格 15 / `股價 <= 閾值` 滿格 15 / `當日漲跌幅 0–15 類比量` / `市場狀態 0開·5休·10寒冬·15熔斷`），每 40 tick 零卡頓驅動紅石燈、音符盒與活塞！ |
 | **立式 CR 自助售貨機** (`cr_vending_machine`) | 鐵方塊 ×2 + 玻璃 ×2 + 綠寶石 ×2 + 儲物箱 ×1 + 紅石 ×2（亦自然生成於村莊/遺跡） | **`1×2` 格高**立式機身；每日從全原版生存註冊表自動輪換 **36 格在售 + 20 格回收**，價格隨對應股票與宏觀週期動態浮動；多人模式內建**玩家自由交易市場**（完整保留附魔/NBT）。 |
 | **手持網購終端** (`online_shop_terminal`) | 鐵錠 ×4 + 終界珍珠 ×1 + 玻璃片 ×1 + 綠寶石 ×2 + 紙 ×1 | 隨時隨地網購售貨機商品（運費 `5%`，`3~25 CR`），**同日多單自動合併為 1 個單格快遞包裹並退還 50% 多餘運費**，右鍵包裹自帶開箱動畫；**逾期清包豁免**；網購與退單皆會依機率影響 **EEX 終界速運**股價。 |
-| **《華爾街財經快報》** (`daily_newspaper`) | 紙 ×3 + 墨囊 ×1 + 綠寶石 ×1（或在終端頂部/物品欄一鍵直達） | 清晰零模糊報紙介面，展示當日宏觀週期、漲跌幅榜、售貨機爆款推薦、首富榜與市場頭條。 |
+| **《華爾街財經快報》** (`daily_newspaper`) | 紙 ×3 + 墨囊 ×1 + 綠寶石 ×1（物品欄內直接右鍵閱讀） | 清晰零模糊報紙介面，展示當日宏觀週期、漲跌幅榜、售貨機爆款推薦、首富榜與市場頭條。 |
 | **實體股權證** (`stock_certificate`) | 空白證可於遺跡儲物箱發現，或在交易所【實業與特權】簽發 | **空白股權證**：右鍵開啟簽發頁，潛行+右鍵自動簽發持股最多股票的 1 股。<br>**已簽發股權證**（附魔發光）：可展示或面對面交易，死亡掉落，右鍵即刻兌現回證券帳戶。 |
-| **金融聖物 & 專屬聖物欄** | 遺跡儲物箱 / 黑市稀有取得，放入終端頂部或 `E` 鍵物品欄【金融聖物欄】即自動生效（無須手持！） | **黃金算盤** (`golden_abacus`)：交易/平倉/選擇權手續費 **-30%**；<br>**內幕懷錶** (`insider_pocket_watch`)：經紀人線報準確率 **`70% → 85%`**；<br>**避險護符** (`hedging_talisman`)：暴利稅/斷頭懲罰減半。 |
+| **金融聖物 & 專屬聖物欄** | 遺跡儲物箱 / 黑市稀有取得，透過 `E` 鍵物品欄配方書旁的【聖物】按鈕裝配即自動生效（無須手持！） | **黃金算盤** (`golden_abacus`)：交易/平倉/選擇權手續費 **-30%**；<br>**內幕懷錶** (`insider_pocket_watch`)：經紀人線報準確率 **`70% → 85%`**；<br>**避險護符** (`hedging_talisman`)：暴利稅/斷頭懲罰減半。 |
 | **塵封股權證 & 陳年垃圾債** | 依難度分層刷出於村莊/沉船（T1）→ 地獄堡壘/堡壘遺跡（T2）→ 終界城/終界船（T3） | 右鍵觸發**精緻蠟封開封動畫**！隨機開出藍籌股大禮包、高息垃圾債兌付或廢紙彩蛋。 |
 | **《MC 股市遊玩指南》** (`stock_guide_book`) | 首次進入伺服器免費贈送（或 書 ×1 + 綠寶石 ×1） | 10 章節互動式多語言手冊，完整收錄交易規則、漲跌機率、大股東與紅石玩法。 |
 | **證券經紀人村民**（獨立櫃檯 NPC） | 於無業村民旁放置「交易所終端機」轉職（非無敵） | 普通右鍵直接開啟**全新獨立證券經紀人櫃檯**（徹底取代原版村民交易）：一鍵花 `30 CR` 或 `3 綠寶石` 買內幕線報（`70%` 基礎 / 懷錶 `85%`，含精準落地倒數）、CR 金融設備直購、僱用 **IGS 鐵魔像私人安保**（可主動迎戰催收員與怪物）。 |
 | **午夜黑市商人**（限時暗盤 NPC） | 夜間隨機現身（或 `/stock admin blackmarket`） | 出售 5 種暗盤道具：**洩漏財報草稿**（每日冷卻）、**公關豁免函**、**快遞空投通行證**、**空頭狙擊密令**（做空免息免手續費 + 更寬斷頭緩衝）、塵封股權證；**每次黑市消費均依機率引發對應板塊暗盤異動！** |
-| **試運行展示模組（#6）** | `wall_street_bull_statue` / `profit_curve_frame`（獨立封裝，可在設定檔 `enableExperimentalShowcase` 一鍵開關） | **華爾街公牛雕像**：`Shift+右鍵` 切換黃金公牛 / 黑曜石巨熊形態，右鍵播報宏觀與領漲領跌簡報；<br>**資產收益曲線相框**：牆面即時繪製放置者的淨資產走勢曲線，右鍵切換隱私模式隱藏具體數字。 |
+| **資產收益曲線相框** (`profit_curve_frame`) | 鐵錠 ×4 + 金錠 ×2 + 玻璃片 ×2 + 紅石 ×1 | 正式上線的牆面即時淨資產走勢相框，於牆面即時繪製放置者的淨資產曲線，右鍵切換隱私模式隱藏具體數字。 |
 
 ---
 
-### 二、六大金融大廳、董事會表決、短期選擇權與全註冊表商城（繁中）
+### 二、四大交易大廳、董事會表決、短期選擇權與三頁籤全註冊表商城（繁中）
 
-視窗頂部提供 **6 個原生 MC 創造欄風格頁籤**一鍵直達（按 `E` 或 `ESC` 隨時關閉），每次操作均在頂部彈出醒目綠/紅即時回饋橫幅：
+交易終端頂部保留清爽 **4 個原生 MC 創造欄風格頁籤**一鍵切換（按 `E` 或 `ESC` 隨時關閉，**聖物欄**位於 `E` 鍵物品欄配方書右側，**財經快報**可於背包右鍵直開），每次操作均在頂部彈出醒目綠/紅即時回饋橫幅：
 
 1. **證券交易所**（5 個清爽子頁籤）
    - **【交易】**：即時查看 40 根日 K 線蠟燭圖（Lv.2+ 解鎖 MA5，Lv.3+ 解鎖 MA10）、頂部即時顯示 `● 開盤 / 🌙 休市` 倒數與交易日；極簡下單欄 `數量輸入框 + MAX`，自由切換 **做多 / 做空** 與 **現貨 1x / 2x / 3x / 5x**（全面 **T+0**，Lv.0 新手開局即可做空）。
    - **【掛單】**：掛設 **停利（TP）** 與 **停損（SL）** 限價賣單，離線照常觸發並於下次上線播報成交摘要。
    - **【實業與特權】**：提交每日企業實物供貨訂單、查看兩級大股東與牛市狀態、簽發實體股權證或快捷僱用 IGS 安保。
    - **【紀錄】**：追蹤最近 20 筆買賣、做空、選擇權、外匯、配息、售貨與供貨流水。
-   - **【選擇權】（v2.0.0 新增）**：買入 **短期二元買權（CALL）/ 賣權（PUT）**，自由選擇 **今日收盤 / 3 日收盤** 與 3 檔目標幅度（`±3%` 賠率 `2.0×/1.8×` · `±6%` 賠率 `3.3×/2.8×` · `±10%` 賠率 `5.2×/4.2×`），權利金 `20~2000 CR`，**最大虧損僅限權利金，絕不斷頭、絕不負債**（收盤前 50 秒禁買當日單防狙擊）。
+   - **【選擇權】（v2.1.0 新增）**：買入 **短期二元買權（CALL）/ 賣權（PUT）**，自由選擇 **今日收盤 / 3 日收盤** 與 3 檔目標幅度（`±3%` 賠率 `2.0×/1.8×` · `±6%` 賠率 `3.3×/2.8×` · `±10%` 賠率 `5.2×/4.2×`），權利金 `20~2000 CR`，**最大虧損僅限權利金，絕不斷頭、絕不負債**（收盤前 50 秒禁買當日單防狙擊）。
 2. **央行外匯大廳**
    - **【實物兌換（24h 開放）】**：原版 **綠寶石 (`EMR/CR`)、鑽石 (`DIA/CR`)、獄髓錠 (`NET/CR`)** 與 CR 雙向自由兌換，採用 AMM 指數定價與逐顆階梯滑價，夜間休市時段照常可用。
    - **【外匯合約（隨股市開休市）】**：用 CR 開立匯率 **做多 / 做空** 槓桿合約（最高 `5x`）。
 3. **商業銀行貸款大廳**
    - 展示等級額度、目前本金與隨宏觀週期浮動的利率、違約規則與一鍵借還；逾期將嚴格依序清繳（先追繳待派送網購與槓桿/外匯合約，再扣現金、強平股票，最後依保底回收價清包抵債；`stock_phone` 與 `online_shop_terminal` 永久豁免）並召喚鐵魔像催收員。
-4. **我的持倉大廳 & 股東董事會（v2.0.0 新增）**
+4. **我的持倉大廳 & 股東董事會（v2.1.0 新增）**
    - 分頁總覽全部 **現貨 / 股票合約 / 外匯合約 / 短期選擇權**，支援依分類篩選、單筆平倉與一鍵全平。
    - 頂部內建 **【董事會表決】** 按鈕（或 `/stock board`）：每 2 個交易日收盤自動召開，二級董事會成員可對 4 大戰略二選一議題投票（**2.5% 特別現金股利 vs 激進研發**、**庫藏股護盤 vs 現金增資**、**穩健防禦儲備 vs 跨界併購豪賭**、**ST 債務重整 vs 槓桿逆轉**）；單人投票立刻生效，多人依持股權重計票。
-5. **金融聖物欄** · **《華爾街財經快報》**：一鍵開關聖物裝配槽與零模糊每日快報。
-6. **全生存註冊表動態售貨機 & 快遞網購**：自動掃描 `BuiltInRegistries.ITEM` 全部安全原版生存物品（嚴格排除指令方塊/基岩/屏障/生怪蛋等）+ 8 件安全收藏稀有物，每日輪換 **36 格在售 + 20 格回收**；網購到貨前隨時可申請退單（扣除 `20%` 運費違約金，最低 `1 CR`，防白嫖刷行情）。
+5. **三頁籤全生存註冊表動態售貨機 & 快遞網購**（`[系統購買]` | `[系統回收]` | `[自由市場]` 獨立寬敞分頁）：自動掃描 `BuiltInRegistries.ITEM` 全部安全原版生存物品（嚴格排除指令方塊/基岩/屏障/生怪蛋等）+ 8 件安全收藏稀有物，每日輪換 **36 格在售 + 20 格回收**；網購到貨前隨時可申請退單（扣除 `20%` 運費違約金，最低 `1 CR`，防白嫖刷行情）。
 
 ---
 
@@ -768,11 +766,11 @@ $$
 
 ### 七、多語言支援、指令大全、體驗地圖與安裝建置（繁中）
 
-- **四套原生在地化語言（共 843 條 100% 鍵位對齊）**：`zh_cn`（简体中文）· `zh_tw`（繁體中文）· `zh_hk`（粵語）· `en_us`（English），並內建 **22 項原版進度成就**。
+- **四套原生在地化語言（共 842 條 100% 鍵位對齊）**：`zh_cn`（简体中文）· `zh_tw`（繁體中文）· `zh_hk`（粵語）· `en_us`（English），並內建 **22 項原版進度成就**。
 - **玩家指令**：`/stock list` · `/stock my` · `/stock rank` · `/stock fx` · `/stock fxui` · `/stock loanui` · `/stock pos` · `/stock board` · `/stock relics` · `/stock daily` · `/stock guide` · `/stock buy|sell|short|cover` · `/stock order` · `/stock loan` · `/stock deposit|withdraw` · `/stock cert`
 - **管理員指令**：`/stock admin open|close` · `/stock admin board <代碼>` · `/stock admin setdirector <玩家> <代碼>` · `/stock admin step <N>` · `/stock admin setprice|sentiment|limit|news|st|breaker|earnings|macro|vendrefresh|deliver|blackmarket|fx|debt|give|rank|reset`
-- **官方全功能體驗地圖**：配套提供極簡整齊 7 分區實機存檔 `MC_Stock_Market_TestCampus_v2.0.0.zip`（自然晝夜循環、涵蓋紅石感測器電路、董事會/選擇權、1×2 售貨機、黑市、催收安保圍欄與試運行雕像展示區）。
-- **安裝與原始碼建置**：安裝 **Minecraft `1.21.1`** + **NeoForge `21.1+`**（Java 21），從 Releases 下載 `mc_stock_market-2.0.0.jar` 放入 `mods/` 資料夾；執行全部 42 項單元測試與建置：
+- **官方全功能體驗地圖**：配套提供極簡整齊 7 分區實機存檔 `MC_Stock_Market_TestCampus_v2.1.0.zip`（自然晝夜循環、涵蓋紅石感測器電路、董事會/選擇權、1×2 售貨機、黑市、催收安保圍欄與正式版資產收益曲線相框牆）。
+- **安裝與原始碼建置**：安裝 **Minecraft `1.21.1`** + **NeoForge `21.1+`**（Java 21），從 Releases 下載 `mc_stock_market-2.1.0.jar` 放入 `mods/` 資料夾；執行全部 43 項單元測試與建置：
   ```bash
   ./gradlew clean test build
   ```
@@ -785,7 +783,7 @@ $$
 
 ### 目录导航（简体中文）
 - [一、物品、方块、金融圣物、遗迹宝藏与 NPC](#一物品方块金融圣物遗迹宝藏与-npc)
-- [二、六大金融大厅、董事会表决、短期期权与全注册表商城](#二六大金融大厅董事会表决短期期权与全注册表商城)
+- [二、四大交易大厅、董事会表决、短期期权与三页签全注册表商城](#二四大交易大厅董事会表决短期期权与三页签全注册表商城)
 - [三、六大上市企业、ETF 与两级大股东生存反哺](#三六大上市企业etf-与两级大股东生存反哺)
 - [四、现实日 K 线、夜间休市、定价引擎与核心数学公式](#四现实日-k-线夜间休市定价引擎与核心数学公式)
 - [五、哪些游戏行为会影响股市？（完整概率与情绪值明细）](#五哪些游戏行为会影响股市完整概率与情绪值明细)
@@ -803,40 +801,39 @@ $$
 | **便携股市终端** (`stock_phone`) | 铁锭 ×5 + 玻璃板 ×1 + 红石 ×1 + 绿宝石 ×1 | 随身右键随时打开金融大厅；**贷款逾期强制清包抵债时的永久豁免物品**。 |
 | **交易所终端机** (`stock_terminal`) | 铁块 ×6 + 玻璃 ×1 + 便携股市终端 ×1 + 红石块 ×1 | 放置于基地右键打开交易大厅；同时作为 **证券经纪人村民的工作站点**。 |
 | **墙面大盘 LED 屏** (`stock_led_board`) | 铁锭 ×5 + 萤石粉 ×1 + 红石 ×2 + 比较器 ×1（产出 `2` 块） | 支持横向 × 纵向最大 **`6×4`** 无缝 OLED 拼屏（视距 `96` 格），实时显示 `● 开盘 / 🌙 休市 / 熔断` 状态与交易日；**普通右键**直接打开独立零模糊配置页，自由切换 3 种模式（全市场总览 / 单股大 K 线 / 央行外汇墙）、监控标的与红石告警规则；紧贴放置自动扩屏并继承设置。 |
-| **股市红石传感器** (`stock_redstone_sensor`) | 侦测器 ×1 + 比较器 ×1 + 红石 ×4 + 铁锭 ×2 + 绿宝石 ×1 | **v2.0.0 新增**：右键打开零模糊配置面板，支持 4 种红石输出模式（`股价 >= 阈值` 满格 15 / `股价 <= 阈值` 满格 15 / `当日涨跌幅 0–15 模拟量` / `市场状态 0开·5休·10寒冬·15熔断`），每 40 tick 零卡顿驱动红石灯、音符盒与活塞！ |
+| **股市红石传感器** (`stock_redstone_sensor`) | 侦测器 ×1 + 比较器 ×1 + 红石 ×4 + 铁锭 ×2 + 绿宝石 ×1 | **v2.1.0 新增**：右键打开零模糊配置面板，支持 4 种红石输出模式（`股价 >= 阈值` 满格 15 / `股价 <= 阈值` 满格 15 / `当日涨跌幅 0–15 模拟量` / `市场状态 0开·5休·10寒冬·15熔断`），每 40 tick 零卡顿驱动红石灯、音符盒与活塞！ |
 | **立式 CR 自助售货机** (`cr_vending_machine`) | 铁块 ×2 + 玻璃 ×2 + 绿宝石 ×2 + 箱子 ×1 + 红石 ×2（亦自然生成于村庄/遗迹） | **`1×2` 格高**立式机身；每日从全原版生存注册表自动轮换 **36 格在售 + 20 格回收**，价格随对应股票与宏观周期动态浮动；多人模式下内置**玩家自由交易市场**（完整保留附魔/NBT）。 |
 | **手持网购终端** (`online_shop_terminal`) | 铁锭 ×4 + 末影珍珠 ×1 + 玻璃板 ×1 + 绿宝石 ×2 + 纸 ×1 | 随时随地网购售货机商品（运费 `5%`，`3~25 CR`），**同日多单自动合并为 1 个单格快递包裹并返还 50% 多余运费**，右键包裹自带开箱动画；**逾期清包豁免**；网购与退单均会按概率影响 **EEX 末地速运**股价。 |
-| **《华尔街财经快报》** (`daily_newspaper`) | 纸 ×3 + 墨囊 ×1 + 绿宝石 ×1（或在终端顶部/背包一键直达） | 清晰零模糊报纸界面，展示当日宏观周期、涨跌幅榜、售货机爆款推荐、首富榜与市场头条。 |
+| **《华尔街财经快报》** (`daily_newspaper`) | 纸 ×3 + 墨囊 ×1 + 绿宝石 ×1（背包内直接右键阅读） | 清晰零模糊报纸界面，展示当日宏观周期、涨跌幅榜、售货机爆款推荐、首富榜与市场头条。 |
 | **实体股权证** (`stock_certificate`) | 空白证可在遗迹宝箱发现，或在交易所【实业与特权】签发 | **空白股权证**：右键打开签发页，潜行+右键自动签发持股最多股票的 1 股。<br>**已签发股权证**（附魔发光）：可展示或面对面交易，死亡掉落，右键即刻兑现回证券账户。 |
-| **金融圣物 & 专属圣物栏** | 遗迹宝箱 / 黑市稀有获取，放入终端顶部或 `E` 键背包【金融圣物栏】即自动生效（无需手持！） | **黄金算盘** (`golden_abacus`)：交易/平仓/期权手续费 **-30%**；<br>**内幕怀表** (`insider_pocket_watch`)：经纪人线报准确率 **`70% → 85%`**；<br>**避险护符** (`hedging_talisman`)：暴利税/爆仓惩罚减半。 |
+| **金融圣物 & 专属圣物栏** | 遗迹宝箱 / 黑市稀有获取，通过 `E` 键背包配方书旁的【圣物】按钮装配即自动生效（无需手持！） | **黄金算盘** (`golden_abacus`)：交易/平仓/期权手续费 **-30%**；<br>**内幕怀表** (`insider_pocket_watch`)：经纪人线报准确率 **`70% → 85%`**；<br>**避险护符** (`hedging_talisman`)：暴利税/爆仓惩罚减半。 |
 | **尘封股权证 & 陈年垃圾债** | 按难度分层刷出于村庄/沉船（T1）→ 地狱堡垒/猪灵堡垒（T2）→ 末地城/末地船（T3） | 右键触发**精致蜡封开封动画**！随机开出蓝筹股大礼包、高息垃圾债兑付或废纸彩蛋。 |
 | **《MC 股市游玩向导》** (`stock_guide_book`) | 首次进服免费赠送（或 书 ×1 + 绿宝石 ×1） | 10 章节交互式多语言手册，完整收录交易规则、涨跌概率、大股东与红石玩法。 |
 | **证券经纪人村民**（独立柜台 NPC） | 在无业村民旁放置「交易所终端机」转职（非无敌） | 普通右键直接打开**全新独立证券经纪人柜台**（彻底取代原版村民交易）：一键花 `30 CR` 或 `3 绿宝石` 买内幕线报（`70%` 基础 / 怀表 `85%`，含精准落地倒计时）、CR 金融设备直购、雇佣 **IGS 铁傀儡私人安保**（可主动迎战催收员与怪物）。 |
 | **午夜黑市商人**（限时暗盘 NPC） | 夜间随机现身（或 `/stock admin blackmarket`） | 出售 5 种暗盘道具：**泄露财报草稿**（每日冷却）、**公关豁免函**、**快递空投通行证**、**空头狙击密令**（做空免息免手续费 + 更宽强平缓冲）、尘封股权证；**每次黑市消费均按概率引发对应板块暗盘异动！** |
-| **试运行展示模块（#6）** | `wall_street_bull_statue` / `profit_curve_frame`（独立封装，可在配置 `enableExperimentalShowcase` 一键开关） | **华尔街公牛雕像**：`Shift+右键` 切换黄金公牛 / 黑曜石巨熊形态，右键播报宏观与领涨领跌简报；<br>**资产收益曲线相框**：墙面实时绘制放置者的净资产走势曲线，右键切换隐私模式隐藏具体数字。 |
+| **资产收益曲线相框** (`profit_curve_frame`) | 铁锭 ×4 + 金锭 ×2 + 玻璃板 ×2 + 红石 ×1 | 正式上线的墙面实时净资产走势相框，于墙面实时绘制放置者的净资产曲线，右键切换隐私模式隐藏具体数字。 |
 
 ---
 
-### 二、六大金融大厅、董事会表决、短期期权与全注册表商城
+### 二、四大交易大厅、董事会表决、短期期权与三页签全注册表商城
 
-窗口顶部提供 **6 个原生 MC 创造栏风格页签**一键直达（按 `E` 或 `ESC` 随时关闭），每次操作均在顶部弹出醒目绿/红即时反馈横幅：
+交易终端顶部保留清爽 **4 个原生 MC 创造栏风格页签**一键切换（按 `E` 或 `ESC` 随时关闭，**圣物栏**位于 `E` 键背包配方书右侧，**财经快报**可在背包内直接右键阅读），每次操作均在顶部弹出醒目绿/红即时反馈横幅：
 
 1. **证券交易所**（5 个清爽子页签）
-   - **【交易】**：实时查看 40 根日 K 线蜡烛图（Lv.2+ 解锁 MA5，Lv.3+ 解锁 MA10）、顶部实时显示 `● 开盘 / 🌙 休市` 倒计时与交易日；极简下单栏 `数量输入框 + MAX`，自由切换 **做多 / 做空** 与 **现货 1x / 2x / 3x / 5x**（全面 **T+0**，Lv.0 新手开局即可做空）。
+   - **【交易】**：实时查看 40 根盘中多根连续 K 线蜡烛图（每个交易日盘中持续绘制多根 K 线，收盘结算定格）（Lv.2+ 解锁 MA5，Lv.3+ 解锁 MA10）、顶部实时显示 `● 开盘 / 🌙 休市` 倒计时与交易日；极简下单栏 `数量输入框 + MAX`，自由切换 **做多 / 做空** 与 **现货 1x / 2x / 3x / 5x**（全面 **T+0**，Lv.0 新手开局即可做空）。
    - **【挂单】**：挂设 **止盈（TP）** 与 **止损（SL）** 限价卖单，离线照常触发并在下次上线播报成交摘要。
    - **【实业与特权】**：提交每日企业实物供货订单、查看两级大股东与牛市状态、签发实体股权证或快捷雇佣 IGS 安保。
    - **【记录】**：追踪最近 20 笔买卖、做空、期权、外汇、分红、售货与供货流水。
-   - **【期权】（v2.0.0 新增）**：买入 **短期二元看涨（CALL）/ 看跌（PUT）期权**，自由选择 **当日收盘 / 3 日收盘** 与 3 档目标幅度（`±3%` 赔率 `2.0×/1.8×` · `±6%` 赔率 `3.3×/2.8×` · `±10%` 赔率 `5.2×/4.2×`），权利金 `20~2000 CR`，**最大亏损仅限权利金，绝不爆仓、绝不负债**（收盘前 50 秒禁买当日单防狙击）。
+   - **【期权】（v2.1.0 新增）**：买入 **短期二元看涨（CALL）/ 看跌（PUT）期权**，自由选择 **当日收盘 / 3 日收盘** 与 3 档目标幅度（`±3%` 赔率 `2.0×/1.8×` · `±6%` 赔率 `3.3×/2.8×` · `±10%` 赔率 `5.2×/4.2×`），权利金 `20~2000 CR`，**最大亏损仅限权利金，绝不爆仓、绝不负债**（收盘前 50 秒禁买当日单防狙击）。
 2. **央行外汇大厅**
    - **【实物兑换（24h 开放）】**：原版 **绿宝石 (`EMR/CR`)、钻石 (`DIA/CR`)、下界合金锭 (`NET/CR`)** 与 CR 双向自由兑换，采用 AMM 指数定价与逐颗阶梯滑点，夜间休市时段照常可用。
    - **【外汇合约（随股市开休市）】**：用 CR 开立汇率 **做多 / 做空** 杠杆合约（最高 `5x`）。
 3. **商业银行贷款大厅**
    - 展示段位额度、当前本金与随宏观周期浮动的利率、违约规则与一键借还；逾期将严格按序清缴（先追缴待派送网购与杠杆/外汇合约，再扣现金、强平股票，最后按保底回收价清包抵债；`stock_phone` 与 `online_shop_terminal` 永久豁免）并召唤铁傀儡催收员。
-4. **我的持仓大厅 & 股东董事会（v2.0.0 新增）**
+4. **我的持仓大厅 & 股东董事会（v2.1.0 新增）**
    - 分页总览全部 **现货 / 股票合约 / 外汇合约 / 短期期权**，支持按分类筛选、单笔平仓与一键全平。
    - 顶部内置 **【董事会表决】** 按钮（或 `/stock board`）：每 2 个交易日收盘自动召开，二级董事会成员可对 4 大战略二选一议题投票（**2.5% 特别现金分红 vs 激进研发**、**股票回购护盘 vs 增发扩产**、**稳健防御储备 vs 跨界并购豪赌**、**ST 债务重组 vs 杠杆逆转**）；单人投票立刻生效，多人按持股权重计票。
-5. **金融圣物栏** · **《华尔街财经快报》**：一键开关圣物装配槽与零模糊每日快报。
-6. **全生存注册表动态售货机 & 快递网购**：自动扫描 `BuiltInRegistries.ITEM` 全部安全原版生存物品（严格排除命令方块/基岩/屏障/刷怪蛋等）+ 8 件安全收藏稀有物，每日轮换 **36 格在售 + 20 格回收**；网购到货前随时可申请退单（扣除 `20%` 运费违约金，最低 `1 CR`，防白嫖刷行情）。
+5. **三页签全生存注册表动态售货机 & 快递网购**（`[系统购买]` | `[系统回收]` | `[自由市场]` 独立宽敞分页）：自动扫描 `BuiltInRegistries.ITEM` 全部安全原版生存物品（严格排除命令方块/基岩/屏障/刷怪蛋等）+ 8 件安全收藏稀有物，每日轮换 **36 格在售 + 20 格回收**；网购到货前随时可申请退单（扣除 `20%` 运费违约金，最低 `1 CR`，防白嫖刷行情）。
 
 ---
 
@@ -1022,11 +1019,11 @@ $$
 
 ### 七、多语言支持、指令大全、体验地图与安装构建
 
-- **四套原生本地化语言（共 843 条 100% 键位对齐）**：`zh_cn`（简体中文）· `zh_tw`（繁體中文）· `zh_hk`（粵語）· `en_us`（English），并内置 **22 项原版进度成就**。
+- **四套原生本地化语言（共 842 条 100% 键位对齐）**：`zh_cn`（简体中文）· `zh_tw`（繁體中文）· `zh_hk`（粵語）· `en_us`（English），并内置 **22 项原版进度成就**。
 - **玩家指令**：`/stock list` · `/stock my` · `/stock rank` · `/stock fx` · `/stock fxui` · `/stock loanui` · `/stock pos` · `/stock board` · `/stock relics` · `/stock daily` · `/stock guide` · `/stock buy|sell|short|cover` · `/stock order` · `/stock loan` · `/stock deposit|withdraw` · `/stock cert`
 - **管理员指令**：`/stock admin open|close` · `/stock admin board <代码>` · `/stock admin setdirector <玩家> <代码>` · `/stock admin step <N>` · `/stock admin setprice|sentiment|limit|news|st|breaker|earnings|macro|vendrefresh|deliver|blackmarket|fx|debt|give|rank|reset`
-- **官方全功能体验地图**：配套提供极简整齐 7 分区实机存档 `MC_Stock_Market_TestCampus_v2.0.0.zip`（自然昼夜循环、涵盖红石传感器电路、董事会/期权、1×2 售货机、黑市、催收安保围栏与试运行雕像展示区）。
-- **安装与源码构建**：安装 **Minecraft `1.21.1`** + **NeoForge `21.1+`**（Java 21），从 Releases 下载 `mc_stock_market-2.0.0.jar` 放入 `mods/` 目录；运行全部 42 项单元测试与构建：
+- **官方全功能体验地图**：配套提供极简整齐 7 分区实机存档 `MC_Stock_Market_TestCampus_v2.1.0.zip`（自然昼夜循环、涵盖红石传感器电路、董事会/期权、1×2 售货机、黑市、催收安保围栏与正式版资产收益曲线相框墙）。
+- **安装与源码构建**：安装 **Minecraft `1.21.1`** + **NeoForge `21.1+`**（Java 21），从 Releases 下载 `mc_stock_market-2.1.0.jar` 放入 `mods/` 目录；运行全部 43 项单元测试与构建：
   ```bash
   ./gradlew clean test build
   ```

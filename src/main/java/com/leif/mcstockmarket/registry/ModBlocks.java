@@ -44,4 +44,12 @@ public class ModBlocks {
                     .sound(SoundType.METAL)
                     .requiresCorrectToolForDrops()
                     .lightLevel(state -> state.getValue(com.leif.mcstockmarket.block.StockRedstoneSensorBlock.POWERED) ? 7 : 0)));
+
+    public static final DeferredBlock<com.leif.mcstockmarket.block.ProfitCurveFrameBlock> PROFIT_CURVE_FRAME = BLOCKS.register("profit_curve_frame",
+            () -> new com.leif.mcstockmarket.block.ProfitCurveFrameBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.WOOD)
+                    .strength(1.5f, 3.0f)
+                    .sound(SoundType.WOOD)
+                    .noOcclusion()
+                    .lightLevel(s -> 8)));
 }

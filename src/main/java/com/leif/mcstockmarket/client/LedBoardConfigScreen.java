@@ -15,19 +15,14 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.List;
 
 /**
- * Independent Wall LED Board Control Screen (v1.7.1).
- * Opened directly via plain Right-Click on any Wall LED Board — no more Shift-cycling!
- * Lets players visually pick Display Mode, Target Stock/FX/Breaker, Redstone Alert Mode,
- * and Custom Price Threshold, syncing seamlessly across the entire connected 2D LED wall.
+ * Wall LED Board Configuration Screen (MC Stone 3D UI, zero blur).
  */
 public class LedBoardConfigScreen extends Screen {
+    private static final int MC_BG_INNER = StockMarketScreen.MC_BG_INNER;
     private static final int MC_INK = StockMarketScreen.MC_INK;
+    private static final int MC_INK_DIM = StockMarketScreen.MC_INK_DIM;
     private static final int CRT_BAR = StockMarketScreen.CRT_BAR;
-    private static final int TEXT_LIGHT = StockMarketScreen.TEXT_LIGHT;
-    private static final int TEXT_MUTED = StockMarketScreen.TEXT_MUTED;
     private static final int GOLD = StockMarketScreen.GOLD;
-    private static final int LIVE_GREEN = StockMarketScreen.LIVE_GREEN_BRIGHT;
-    private static final int ACCENT_CYAN = 0xFF38BDF8;
 
     private final BlockPos boardPos;
     private int selectedMode;
@@ -60,7 +55,7 @@ public class LedBoardConfigScreen extends Screen {
     protected void init() {
         super.init();
         winW = Math.min(this.width - 16, 392);
-        winH = Math.min(this.height - 16, 250);
+        winH = Math.min(this.height - 16, 236);
         winX = (this.width - winW) / 2;
         winY = (this.height - winH) / 2;
 
@@ -139,7 +134,7 @@ public class LedBoardConfigScreen extends Screen {
         }
 
         // 4. Threshold EditBox + Auto button
-        int threshY = winY + 178;
+        int threshY = winY + 174;
         int boxX = innerX + 96;
         int boxW = 112;
         thresholdBox = new EditBox(this.font, boxX, threshY, boxW, 18,
@@ -162,7 +157,7 @@ public class LedBoardConfigScreen extends Screen {
 
         // 5. Bottom Apply / Cancel buttons
         int bottomY = winY + winH - 27;
-        int applyW = 176;
+        int applyW = 156;
         int cancelW = 84;
         addRenderableWidget(Button.builder(Component.translatable("gui.mc_stock_market.led.apply"), b -> applyAndClose())
                 .bounds(winX + winW - applyW - cancelW - 16, bottomY, applyW, 20).build());
@@ -193,7 +188,7 @@ public class LedBoardConfigScreen extends Screen {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (thresholdBox != null && thresholdBox.isFocused()) {
-            if (keyCode == 257 || keyCode == 335) { // Enter
+            if (keyCode == 257 || keyCode == 335) {
                 applyAndClose();
                 return true;
             }
@@ -208,54 +203,31 @@ public class LedBoardConfigScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        // Crisp dark scrim without MC 1.21.1 Gaussian blur
-        g.fill(0, 0, this.width, this.height, 0x99000000);
+        g.fill(0, 0, this.width, this.height, 0xA0000000);
         StockMarketScreen.drawMcWindow(g, winX, winY, winW, winH);
         StockMarketScreen.drawMcRecessed(g, winX + 6, winY + 5, winW - 12, 22, CRT_BAR);
 
-        // Section backplates
-        StockMarketScreen.drawMcRecessed(g, winX + 6, winY + 31, winW - 12, 34, 0xFF2B2F36);
-        StockMarketScreen.drawMcRecessed(g, winX + 6, winY + 69, winW - 12, 54, 0xFF2B2F36);
-        StockMarketScreen.drawMcRecessed(g, winX + 6, winY + 127, winW - 12, 76, 0xFF2B2F36);
+        StockMarketScreen.drawMcRecessed(g, winX + 6, winY + 31, winW - 12, 34, MC_BG_INNER);
+        StockMarketScreen.drawMcRecessed(g, winX + 6, winY + 69, winW - 12, 54, MC_BG_INNER);
+        StockMarketScreen.drawMcRecessed(g, winX + 6, winY + 127, winW - 12, 72, MC_BG_INNER);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
 
-        // Header
         g.renderItem(new ItemStack(ModItems.STOCK_LED_BOARD.get()), winX + 9, winY + 8);
         g.drawString(this.font, Component.translatable("gui.mc_stock_market.led.title"),
                 winX + 28, winY + 12, GOLD, true);
-        Component wallNote = Component.translatable("gui.mc_stock_market.led.wall_sync");
-        g.drawString(this.font, wallNote, winX + winW - this.font.width(wallNote) - 10, winY + 12, ACCENT_CYAN, true);
 
-        // Section titles
         g.drawString(this.font, Component.translatable("gui.mc_stock_market.led.sec_mode"),
-                winX + 12, winY + 33, TEXT_LIGHT, true);
+                winX + 12, winY + 33, MC_INK, false);
         g.drawString(this.font, Component.translatable("gui.mc_stock_market.led.sec_target", selectedTarget),
-                winX + 12, winY + 71, TEXT_LIGHT, true);
+                winX + 12, winY + 71, MC_INK, false);
         g.drawString(this.font, Component.translatable("gui.mc_stock_market.led.sec_alert"),
-                winX + 12, winY + 129, TEXT_LIGHT, true);
+                winX + 12, winY + 129, MC_INK, false);
 
-        // Threshold label & status hint
         g.drawString(this.font, Component.translatable("gui.mc_stock_market.led.threshold_label"),
-                winX + 12, winY + 183, (selectedAlert == 1 || selectedAlert == 2) ? TEXT_LIGHT : TEXT_MUTED, true);
-
-        if (autoThreshold && (selectedAlert == 1 || selectedAlert == 2)) {
-            g.drawString(this.font, Component.translatable("gui.mc_stock_market.led.auto_hint"),
-                    winX + 306, winY + 183, LIVE_GREEN, true);
-        } else if (selectedAlert == 0 || selectedAlert == 3) {
-            String hintKey = selectedAlert == 0
-                    ? "gui.mc_stock_market.led.alert_hint_off"
-                    : "gui.mc_stock_market.led.alert_hint_limit";
-            g.drawString(this.font, this.font.plainSubstrByWidth(
-                    Component.translatable(hintKey).getString(), winW - 24),
-                    winX + 12, winY + 206, MC_INK, false);
-        }
-
-        // Bottom hint
-        g.drawString(this.font, Component.translatable("gui.mc_stock_market.led.footer_hint"),
-                winX + 12, winY + winH - 21, MC_INK, false);
+                winX + 12, winY + 179, (selectedAlert == 1 || selectedAlert == 2) ? MC_INK : MC_INK_DIM, false);
     }
 }

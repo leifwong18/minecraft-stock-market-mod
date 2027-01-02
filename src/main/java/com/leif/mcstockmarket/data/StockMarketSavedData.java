@@ -101,6 +101,12 @@ public class StockMarketSavedData extends SavedData {
         tag.putInt("breaker_ticks", engine.getCircuitBreakerRemainingTicks());
         tag.putBoolean("breaker_today", engine.isCircuitBreakerTriggeredToday());
         tag.putLong("last_board_day", engine.getLastBoardProposalDay());
+        tag.putString("y_gain_code", engine.getYesterdayTopGainCode());
+        tag.putDouble("y_gain_price", engine.getYesterdayTopGainPrice());
+        tag.putDouble("y_gain_pct", engine.getYesterdayTopGainPct());
+        tag.putString("y_loss_code", engine.getYesterdayTopLossCode());
+        tag.putDouble("y_loss_price", engine.getYesterdayTopLossPrice());
+        tag.putDouble("y_loss_pct", engine.getYesterdayTopLossPct());
 
         // Stocks
         CompoundTag stocksTag = new CompoundTag();
@@ -445,6 +451,11 @@ public class StockMarketSavedData extends SavedData {
             if (tag.contains("market_open")) engine.setMarketOpen(tag.getBoolean("market_open"));
             if (tag.contains("trading_day_count")) engine.setTradingDayCount(tag.getInt("trading_day_count"));
             if (tag.contains("breaker_ticks")) engine.setCircuitBreakerRemainingTicks(tag.getInt("breaker_ticks"));
+            if (tag.contains("y_gain_code", Tag.TAG_STRING)) {
+                engine.setYesterdaySnapshot(
+                        tag.getString("y_gain_code"), tag.getDouble("y_gain_price"), tag.getDouble("y_gain_pct"),
+                        tag.getString("y_loss_code"), tag.getDouble("y_loss_price"), tag.getDouble("y_loss_pct"));
+            }
             if (tag.contains("breaker_today")) engine.setCircuitBreakerTriggeredToday(tag.getBoolean("breaker_today"));
             if (tag.contains("last_board_day")) engine.setLastBoardProposalDay(tag.getLong("last_board_day"));
 

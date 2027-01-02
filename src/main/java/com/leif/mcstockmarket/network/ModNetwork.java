@@ -479,6 +479,12 @@ public class ModNetwork {
         root.putString("macro_season", engine.getMacroSeason().getId());
         root.putInt("macro_days_left", engine.getMacroDaysRemaining(curDay));
         root.putInt("newspaper_edition", engine.getNewspaperEdition());
+        root.putString("np_y_gain_code", engine.getYesterdayTopGainCode());
+        root.putDouble("np_y_gain_price", engine.getYesterdayTopGainPrice());
+        root.putDouble("np_y_gain_pct", engine.getYesterdayTopGainPct());
+        root.putString("np_y_loss_code", engine.getYesterdayTopLossCode());
+        root.putDouble("np_y_loss_price", engine.getYesterdayTopLossPrice());
+        root.putDouble("np_y_loss_pct", engine.getYesterdayTopLossPct());
         root.putBoolean("short_sniper", acc.isShortSniperActive());
 
         List<VendingMarketService.DailyOffer> sells = data.getVendingMarket().getDailySellOffers();

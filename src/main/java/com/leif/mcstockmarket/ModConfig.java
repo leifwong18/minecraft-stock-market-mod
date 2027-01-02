@@ -50,7 +50,6 @@ public class ModConfig {
     public static final ModConfigSpec.BooleanValue ENABLE_MAJOR_SHAREHOLDER_BUFFS;
     public static final ModConfigSpec.BooleanValue ENABLE_REDSTONE_OUTPUT;
     public static final ModConfigSpec.BooleanValue ENABLE_NIGHT_MARKET_CLOSE;
-    public static final ModConfigSpec.BooleanValue ENABLE_EXPERIMENTAL_SHOWCASE;
     public static final ModConfigSpec.IntValue MAJOR_MIN_SHARES;
     public static final ModConfigSpec.DoubleValue MAJOR_MIN_VALUE_CR;
     public static final ModConfigSpec.IntValue BOARD_DIRECTOR_MIN_SHARES;
@@ -180,9 +179,6 @@ public class ModConfig {
         ENABLE_NIGHT_MARKET_CLOSE = builder
                 .comment("Enable realistic night market closure (open 06:00-19:00, closed 19:00-06:00; sleep to open next trading day!).")
                 .define("enable_night_market_close", true);
-        ENABLE_EXPERIMENTAL_SHOWCASE = builder
-                .comment("Enable experimental Wall Street Showcase blocks (Bull Statue & Profit Curve Frame). Set false to hide.")
-                .define("enable_experimental_showcase", true);
         MAJOR_MIN_SHARES = builder
                 .comment("Tier 1 Major Shareholder minimum unlocked shares (strict AND with market value; default 100).")
                 .defineInRange("major_min_shares", 100, 1, 100_000);

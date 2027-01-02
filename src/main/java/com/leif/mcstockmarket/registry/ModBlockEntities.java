@@ -21,4 +21,10 @@ public class ModBlockEntities {
                     BlockEntityType.Builder.of(com.leif.mcstockmarket.block.StockRedstoneSensorBlockEntity::new,
                                     ModBlocks.STOCK_REDSTONE_SENSOR.get())
                             .build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.leif.mcstockmarket.block.ProfitCurveFrameBlockEntity>> PROFIT_CURVE_FRAME =
+            BLOCK_ENTITIES.register("profit_curve_frame", () ->
+                    BlockEntityType.Builder.of(com.leif.mcstockmarket.block.ProfitCurveFrameBlockEntity::new,
+                                    ModBlocks.PROFIT_CURVE_FRAME.get())
+                            .build(null));
 }

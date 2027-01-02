@@ -291,9 +291,6 @@ public class OnlineShopScreen extends Screen {
                     o.remaining() > 0 ? TEXT_MUTED : 0xFFFF6B6B, true);
         }
 
-        // Bottom info strip
-        g.drawString(this.font, Component.translatable("gui.mc_stock_market.online.store_hint"),
-                winX + 12, winY + winH - 16, TEXT_MUTED, true);
         String pageTxt = (storePage + 1) + "/" + totalPages;
         g.drawString(this.font, pageTxt, winX + winW - this.font.width(pageTxt) - 12, winY + winH - 16, TEXT_LIGHT, true);
 

@@ -174,6 +174,51 @@ public class MarketEngine {
         return (int) Math.max(1L, macroSeason.getDurationDays() - elapsed);
     }
 
+    // Frozen Yesterday Close Leaderboard for Daily Newspaper (updated ONLY at market close!)
+    private String yesterdayTopGainCode = "DSM";
+    private double yesterdayTopGainPrice = 100.0;
+    private double yesterdayTopGainPct = 0.0;
+    private String yesterdayTopLossCode = "IGS";
+    private double yesterdayTopLossPrice = 100.0;
+    private double yesterdayTopLossPct = 0.0;
+
+    public String getYesterdayTopGainCode() { return yesterdayTopGainCode; }
+    public double getYesterdayTopGainPrice() { return yesterdayTopGainPrice; }
+    public double getYesterdayTopGainPct() { return yesterdayTopGainPct; }
+    public String getYesterdayTopLossCode() { return yesterdayTopLossCode; }
+    public double getYesterdayTopLossPrice() { return yesterdayTopLossPrice; }
+    public double getYesterdayTopLossPct() { return yesterdayTopLossPct; }
+
+    public void setYesterdaySnapshot(String gainCode, double gainPrice, double gainPct,
+                                     String lossCode, double lossPrice, double lossPct) {
+        if (gainCode != null && !gainCode.isBlank()) this.yesterdayTopGainCode = gainCode;
+        if (Double.isFinite(gainPrice) && gainPrice > 0) this.yesterdayTopGainPrice = gainPrice;
+        if (Double.isFinite(gainPct)) this.yesterdayTopGainPct = gainPct;
+        if (lossCode != null && !lossCode.isBlank()) this.yesterdayTopLossCode = lossCode;
+        if (Double.isFinite(lossPrice) && lossPrice > 0) this.yesterdayTopLossPrice = lossPrice;
+        if (Double.isFinite(lossPct)) this.yesterdayTopLossPct = lossPct;
+    }
+
+    public void captureYesterdayCloseSnapshot() {
+        StockState topG = null, topL = null;
+        for (StockId id : StockId.individualStocks()) {
+            StockState s = stocks.get(id);
+            if (s == null) continue;
+            if (topG == null || s.getChangePercent() > topG.getChangePercent()) topG = s;
+            if (topL == null || s.getChangePercent() < topL.getChangePercent()) topL = s;
+        }
+        if (topG != null) {
+            this.yesterdayTopGainCode = topG.getId().getCode();
+            this.yesterdayTopGainPrice = topG.getPrice();
+            this.yesterdayTopGainPct = topG.getChangePercent();
+        }
+        if (topL != null) {
+            this.yesterdayTopLossCode = topL.getId().getCode();
+            this.yesterdayTopLossPrice = topL.getPrice();
+            this.yesterdayTopLossPct = topL.getChangePercent();
+        }
+    }
+
     private final Random random;
 
     public Random getRandom() { return random; }
@@ -193,6 +238,7 @@ public class MarketEngine {
         }
         rollSectorRotation();
         seedInitialHistory();
+        captureYesterdayCloseSnapshot();
     }
 
     public StockId getHotStock() { return hotStock; }
@@ -628,8 +674,30 @@ public class MarketEngine {
         for (PlayerAccount acc : accounts.values()) {
             acc.recordNetWorthSample(acc.getTotalNetWorth(stocks));
         }
+        captureYesterdayCloseSnapshot();
 
         return new CycleResult(tradingDayCount, false, false, events);
+    }
+
+    /**
+     * Seals the current live intraday bar and opens a fresh intraday bar at the current live price
+     * (called every candlePeriodTicks during open trading hours so a single MC trading day plots ~40 rich bars!).
+     */
+    public void sealIntradayCandle(EngineConfig cfg) {
+        if (isTradingHaltedForNight(cfg) || circuitBreakerRemainingTicks > 0) return;
+        this.cycleCount++;
+        for (StockId id : StockId.values()) {
+            StockState s = stocks.get(id);
+            double p = s.getPrice();
+            s.updateLiveFormingCandle(p, 0.0, marketTick);
+            s.appendCandle(new Candle(p, p, p, p, 0.0, marketTick));
+        }
+        for (FxPair pair : FxPair.values()) {
+            FxPoolState pool = fxPools.get(pair);
+            double r = pool.getCurrentSpotRate(cfg);
+            pool.updateLiveFormingCandle(r, marketTick);
+            pool.appendCandle(Candle.singlePoint(r, marketTick));
+        }
     }
 
     /**
@@ -1154,7 +1222,10 @@ public class MarketEngine {
             fxPools.put(pair, new FxPoolState(pair));
         }
         circuitBreakerRemainingCycles = 0;
+        circuitBreakerRemainingTicks = 0;
         latestHeadline = "";
+        seedInitialHistory();
+        captureYesterdayCloseSnapshot();
     }
 
     private static double clamp(double v, double min, double max) {

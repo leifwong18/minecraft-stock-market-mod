@@ -34,6 +34,9 @@ public class ModItems {
     public static final DeferredItem<BlockItem> STOCK_REDSTONE_SENSOR = ITEMS.register("stock_redstone_sensor",
             () -> new BlockItem(ModBlocks.STOCK_REDSTONE_SENSOR.get(), new Item.Properties()));
 
+    public static final DeferredItem<BlockItem> PROFIT_CURVE_FRAME = ITEMS.register("profit_curve_frame",
+            () -> new BlockItem(ModBlocks.PROFIT_CURVE_FRAME.get(), new Item.Properties().rarity(net.minecraft.world.item.Rarity.UNCOMMON)));
+
     public static final DeferredItem<StockCertificateItem> STOCK_CERTIFICATE = ITEMS.register("stock_certificate",
             () -> new StockCertificateItem(new Item.Properties().stacksTo(16)));
 

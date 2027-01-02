@@ -40,7 +40,6 @@ public class EngineConfig {
     public boolean enableDebtCollectors = true;
     public boolean enableMajorShareholderBuffs = true;
     public boolean enableNightMarketClose = true;
-    public boolean enableExperimentalShowcase = true;
 
     // v2.0.0 Strict AND Two-Tier Shareholder Thresholds (anti-penny-stock cheese)
     public int majorMinShares = 100;
@@ -116,7 +115,6 @@ public class EngineConfig {
             cfg.enableDebtCollectors = ModConfig.ENABLE_DEBT_COLLECTORS.get();
             cfg.enableMajorShareholderBuffs = ModConfig.ENABLE_MAJOR_SHAREHOLDER_BUFFS.get();
             cfg.enableNightMarketClose = ModConfig.ENABLE_NIGHT_MARKET_CLOSE.get();
-            cfg.enableExperimentalShowcase = ModConfig.ENABLE_EXPERIMENTAL_SHOWCASE.get();
             cfg.majorMinShares = ModConfig.MAJOR_MIN_SHARES.get();
             cfg.majorMinValueCr = ModConfig.MAJOR_MIN_VALUE_CR.get();
             cfg.boardDirectorMinShares = ModConfig.BOARD_DIRECTOR_MIN_SHARES.get();

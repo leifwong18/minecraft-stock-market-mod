@@ -3,20 +3,21 @@ package com.leif.mcstockmarket.client;
 import com.leif.mcstockmarket.core.StockId;
 import com.leif.mcstockmarket.core.StockRedstoneSignalMath;
 import com.leif.mcstockmarket.network.TradeActionPayload;
+import com.leif.mcstockmarket.registry.ModItems;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Crisp zero-blur configuration screen for StockRedstoneSensorBlock (v2.0.0).
- * Supports binding any of the 7 stocks, choosing 4 redstone output modes, and setting target price threshold.
+ * Stock Redstone Sensor Configuration Screen (MC Stone 3D UI, zero blur).
  */
 public class RedstoneSensorScreen extends Screen {
-    private static final int W = 280;
-    private static final int H = 186;
+    private static final int W = 286;
+    private static final int H = 166;
 
     private final long packedPos;
     private String stockCode;
@@ -38,7 +39,6 @@ public class RedstoneSensorScreen extends Screen {
         int x0 = (this.width - W) / 2;
         int y0 = (this.height - H) / 2;
 
-        // Stock selector
         addRenderableWidget(Button.builder(
                 Component.translatable("gui.mc_stock_market.sensor.stock_btn", stockCode),
                 b -> {
@@ -50,19 +50,17 @@ public class RedstoneSensorScreen extends Screen {
                     stockCode = all[(idx + 1) % all.length].getCode();
                     rebuildWidgets();
                 }
-        ).bounds(x0 + 14, y0 + 36, W - 28, 20).build());
+        ).bounds(x0 + 14, y0 + 38, W - 28, 20).build());
 
-        // Mode selector (4 modes)
         addRenderableWidget(Button.builder(
                 Component.translatable("gui.mc_stock_market.sensor.mode." + mode.toLowerCase()),
                 b -> {
                     mode = StockRedstoneSignalMath.nextMode(mode);
                     rebuildWidgets();
                 }
-        ).bounds(x0 + 14, y0 + 62, W - 28, 20).build());
+        ).bounds(x0 + 14, y0 + 64, W - 28, 20).build());
 
-        // Threshold input + Use Current Price shortcut
-        thresholdBox = new EditBox(this.font, x0 + 14, y0 + 100, 140, 18,
+        thresholdBox = new EditBox(this.font, x0 + 14, y0 + 102, 144, 18,
                 Component.translatable("gui.mc_stock_market.sensor.threshold"));
         thresholdBox.setValue(String.format("%.2f", threshold));
         addRenderableWidget(thresholdBox);
@@ -78,9 +76,8 @@ public class RedstoneSensorScreen extends Screen {
                         }
                     }
                 }
-        ).bounds(x0 + 160, y0 + 100, 106, 18).build());
+        ).bounds(x0 + 164, y0 + 102, 108, 18).build());
 
-        // Save & Close buttons
         addRenderableWidget(Button.builder(
                 Component.translatable("gui.mc_stock_market.sensor.save"),
                 b -> {
@@ -93,12 +90,12 @@ public class RedstoneSensorScreen extends Screen {
                     PacketDistributor.sendToServer(new TradeActionPayload("SENSOR_CONFIG", payloadStr, 0, threshold, 0));
                     this.onClose();
                 }
-        ).bounds(x0 + 14, y0 + H - 28, 120, 20).build());
+        ).bounds(x0 + 14, y0 + H - 27, 120, 18).build());
 
         addRenderableWidget(Button.builder(
                 Component.translatable("gui.mc_stock_market.close"),
                 b -> this.onClose()
-        ).bounds(x0 + W - 94, y0 + H - 28, 80, 20).build());
+        ).bounds(x0 + W - 94, y0 + H - 27, 80, 18).build());
     }
 
     @Override
@@ -116,14 +113,12 @@ public class RedstoneSensorScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        // Zero Gaussian blur: crisp MC redstone-tech panel!
-        g.fill(0, 0, this.width, this.height, 0xA80B0D12);
+        g.fill(0, 0, this.width, this.height, 0xA0000000);
         int x0 = (this.width - W) / 2;
         int y0 = (this.height - H) / 2;
-        g.fill(x0 - 2, y0 - 2, x0 + W + 2, y0 + H + 2, 0xFF1F2430);
-        g.fill(x0, y0, x0 + W, y0 + H, 0xFF282E3B);
-        g.fill(x0, y0, x0 + W, y0 + 24, 0xFF1B1F29);
-        g.fill(x0, y0 + 24, x0 + W, y0 + 25, 0xFFDC2626);
+        StockMarketScreen.drawMcWindow(g, x0, y0, W, H);
+        StockMarketScreen.drawMcRecessed(g, x0 + 6, y0 + 6, W - 12, 22, StockMarketScreen.CRT_BAR);
+        StockMarketScreen.drawMcRecessed(g, x0 + 6, y0 + 32, W - 12, 96, StockMarketScreen.MC_BG_INNER);
     }
 
     @Override
@@ -132,14 +127,13 @@ public class RedstoneSensorScreen extends Screen {
         int x0 = (this.width - W) / 2;
         int y0 = (this.height - H) / 2;
 
+        g.renderItem(new ItemStack(ModItems.STOCK_REDSTONE_SENSOR.get()), x0 + 9, y0 + 9);
         g.drawString(this.font, Component.translatable("gui.mc_stock_market.sensor.title"),
-                x0 + 12, y0 + 8, 0xFFFCA5A5, true);
+                x0 + 28, y0 + 13, StockMarketScreen.GOLD, true);
         String pwr = Component.translatable("gui.mc_stock_market.sensor.power", ClientMarketData.sensorPower()).getString();
-        g.drawString(this.font, pwr, x0 + W - this.font.width(pwr) - 12, y0 + 8, 0xFFFACC15, true);
+        g.drawString(this.font, pwr, x0 + W - this.font.width(pwr) - 12, y0 + 13, StockMarketScreen.TEXT_LIGHT, true);
 
         g.drawString(this.font, Component.translatable("gui.mc_stock_market.sensor.threshold_label"),
-                x0 + 14, y0 + 88, 0xFFCBD5E1, false);
-        g.drawString(this.font, Component.translatable("gui.mc_stock_market.sensor.hint"),
-                x0 + 14, y0 + 126, 0xFF94A3B8, false);
+                x0 + 14, y0 + 90, StockMarketScreen.MC_INK, false);
     }
 }

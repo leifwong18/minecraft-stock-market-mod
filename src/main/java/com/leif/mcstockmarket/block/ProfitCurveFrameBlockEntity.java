@@ -1,4 +1,4 @@
-package com.leif.mcstockmarket.experimental.showcase;
+package com.leif.mcstockmarket.block;
 
 import com.leif.mcstockmarket.core.EngineConfig;
 import com.leif.mcstockmarket.core.MarketEngine;
@@ -35,7 +35,7 @@ public class ProfitCurveFrameBlockEntity extends BlockEntity {
     private final List<Double> samples = new ArrayList<>();
 
     public ProfitCurveFrameBlockEntity(BlockPos pos, BlockState state) {
-        super(ModShowcaseExperimental.PROFIT_CURVE_FRAME_BE.get(), pos, state);
+        super(com.leif.mcstockmarket.registry.ModBlockEntities.PROFIT_CURVE_FRAME.get(), pos, state);
     }
 
     public String getOwnerName() { return ownerName; }

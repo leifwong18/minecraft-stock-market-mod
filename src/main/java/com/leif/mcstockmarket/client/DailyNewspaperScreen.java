@@ -99,34 +99,26 @@ public class DailyNewspaperScreen extends Screen {
                 String.format("%.0f", season.getVendingBuybackMultiplier() * 100.0)).getString();
         g.drawString(this.font, macroRates, x0 + 15, y0 + 56, 0xFF5B4A38, false);
 
-        // LEFT COLUMN: Top Gainer & Loser + Headlines
+        // LEFT COLUMN: Frozen Yesterday Close Top Gainer & Loser + Headlines
         int lx = x0 + 12;
         int ly = y0 + 75;
         g.drawString(this.font, Component.translatable("gui.mc_stock_market.newspaper.col_market"),
                 lx, ly, 0xFF1F1A14, false);
         ly += 12;
 
-        List<ClientMarketData.StockEntry> stocks = ClientMarketData.stocks();
-        ClientMarketData.StockEntry topGain = null, topLoss = null;
-        for (ClientMarketData.StockEntry st : stocks) {
-            if ("ETF".equals(st.code())) continue;
-            if (topGain == null || st.changePct() > topGain.changePct()) topGain = st;
-            if (topLoss == null || st.changePct() < topLoss.changePct()) topLoss = st;
-        }
-        if (topGain != null) {
-            String gLine = Component.translatable("gui.mc_stock_market.newspaper.top_gain",
-                    topGain.code(), String.format("%.1f", topGain.price()),
-                    String.format("%+.1f", topGain.changePct() * 100.0)).getString();
-            g.drawString(this.font, gLine, lx, ly, 0xFFB91C1C, false);
-            ly += 11;
-        }
-        if (topLoss != null) {
-            String lLine = Component.translatable("gui.mc_stock_market.newspaper.top_loss",
-                    topLoss.code(), String.format("%.1f", topLoss.price()),
-                    String.format("%+.1f", topLoss.changePct() * 100.0)).getString();
-            g.drawString(this.font, lLine, lx, ly, 0xFF15803D, false);
-            ly += 14;
-        }
+        String gLine = Component.translatable("gui.mc_stock_market.newspaper.top_gain",
+                ClientMarketData.yesterdayTopGainCode(),
+                String.format("%.1f", ClientMarketData.yesterdayTopGainPrice()),
+                String.format("%+.1f", ClientMarketData.yesterdayTopGainPct() * 100.0)).getString();
+        g.drawString(this.font, gLine, lx, ly, 0xFFB91C1C, false);
+        ly += 11;
+
+        String lLine = Component.translatable("gui.mc_stock_market.newspaper.top_loss",
+                ClientMarketData.yesterdayTopLossCode(),
+                String.format("%.1f", ClientMarketData.yesterdayTopLossPrice()),
+                String.format("%+.1f", ClientMarketData.yesterdayTopLossPct() * 100.0)).getString();
+        g.drawString(this.font, lLine, lx, ly, 0xFF15803D, false);
+        ly += 14;
 
         g.drawString(this.font, Component.translatable("gui.mc_stock_market.newspaper.col_headlines"),
                 lx, ly, 0xFF1F1A14, false);
@@ -184,9 +176,6 @@ public class DailyNewspaperScreen extends Screen {
             g.drawString(this.font, Component.translatable("gui.mc_stock_market.newspaper.sniper_ready"),
                     rx, ry, 0xFF6B21A8, false);
         }
-
-        g.drawString(this.font, Component.translatable("gui.mc_stock_market.newspaper.footer"),
-                x0 + 10, y0 + H - 18, 0xFF7A6D5C, false);
     }
 
     private String trimFit(String s, int maxPx) {

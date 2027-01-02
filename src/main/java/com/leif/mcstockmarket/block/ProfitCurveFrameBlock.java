@@ -1,4 +1,4 @@
-package com.leif.mcstockmarket.experimental.showcase;
+package com.leif.mcstockmarket.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -76,7 +76,7 @@ public class ProfitCurveFrameBlock extends Block implements EntityBlock {
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
         if (level.isClientSide()) return null;
-        return type == ModShowcaseExperimental.PROFIT_CURVE_FRAME_BE.get()
+        return type == com.leif.mcstockmarket.registry.ModBlockEntities.PROFIT_CURVE_FRAME.get()
                 ? (lvl, pos, st, be) -> ProfitCurveFrameBlockEntity.serverTick(lvl, pos, st, (ProfitCurveFrameBlockEntity) be)
                 : null;
     }

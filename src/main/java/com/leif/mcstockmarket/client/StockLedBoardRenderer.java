@@ -39,7 +39,7 @@ public class StockLedBoardRenderer implements BlockEntityRenderer<StockLedBoardB
     private static final int COL_BEZEL       = 0xFF1F2B3D;
     private static final int COL_BEZEL_GLOW  = 0xFF334763;
     private static final int COL_ALERT_GLOW  = 0xFFEF4444;
-    private static final int COL_SCREEN_BG   = 0xFA080D15;
+    private static final int COL_SCREEN_BG   = 0xFF080D15;
     private static final int COL_HEADER_BG   = 0xFF101929;
     private static final int COL_FOOTER_BG   = 0xFF0C1422;
     private static final int COL_CARD_BG     = 0xFF111B2B;
@@ -121,8 +121,8 @@ public class StockLedBoardRenderer implements BlockEntityRenderer<StockLedBoardB
             default -> 0f;
         };
         poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
-        // Thin board front face sits at z = -0.375; place OLED glass cleanly at z = -0.371
-        poseStack.translate(-0.5 + margin, 0.5 - margin, -0.371);
+        // Thin board front face sits at z = -0.375; place opaque OLED glass cleanly forward at z = -0.358
+        poseStack.translate(-0.5 + margin, 0.5 - margin, -0.358);
         poseStack.scale(scale, -scale, scale);
 
         boolean powered = state.getValue(StockLedBoardBlock.POWERED);
@@ -635,7 +635,7 @@ public class StockLedBoardRenderer implements BlockEntityRenderer<StockLedBoardB
         // Subtle midline
         fillRect(mat, quads, x, y + h * 0.5f, w, 0.6f, 0.55f, COL_GRID);
 
-        int areaCol = (0x34 << 24) | (color & 0x00FFFFFF);
+        int areaCol = blendOpaque(COL_CARD_BG, color, 0.24f);
         float bottomY = y + h - 1.0f;
         float prevX = 0;
         float prevY = 0;
@@ -644,7 +644,6 @@ public class StockLedBoardRenderer implements BlockEntityRenderer<StockLedBoardB
             float px = x + (i / (float) (take - 1)) * (w - 2);
             float py = y + (float) ((max - c) / span * (h - 2)) + 1.0f;
             if (i > 0) {
-                // Soft vertical area fill under trend line
                 float midTop = Math.min(prevY, py);
                 if (bottomY > midTop) {
                     fillRect(mat, quads, Math.min(prevX, px), midTop, Math.max(0.8f, Math.abs(px - prevX)),
@@ -657,6 +656,15 @@ public class StockLedBoardRenderer implements BlockEntityRenderer<StockLedBoardB
         }
         // Bright glowing endpoint dot
         fillRect(mat, quads, prevX - 1.5f, prevY - 1.5f, 3.0f, 3.0f, 0.80f, COL_TEXT_BRIGHT);
+    }
+
+    private static int blendOpaque(int bgArgb, int fgArgb, float alpha) {
+        int br = (bgArgb >>> 16) & 0xFF, bg = (bgArgb >>> 8) & 0xFF, bb = bgArgb & 0xFF;
+        int fr = (fgArgb >>> 16) & 0xFF, fg = (fgArgb >>> 8) & 0xFF, fb = fgArgb & 0xFF;
+        int r = Math.min(255, Math.round(br * (1f - alpha) + fr * alpha));
+        int g = Math.min(255, Math.round(bg * (1f - alpha) + fg * alpha));
+        int b = Math.min(255, Math.round(bb * (1f - alpha) + fb * alpha));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     private void drawSegment(Matrix4f mat, VertexConsumer vc,

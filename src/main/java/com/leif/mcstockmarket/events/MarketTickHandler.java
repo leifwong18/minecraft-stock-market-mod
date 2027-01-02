@@ -138,12 +138,16 @@ public class MarketTickHandler {
             MajorShareholderHandler.tickPeriodicBuffs(server, engine, cfg);
         }
 
-        // 2-Second Live Intraday Tick (evolves today's Daily K-line OHLC while market is open; stays frozen at night!)
+        // 2-Second Live Intraday Tick (evolves live price & rightmost candle while market is open; stays frozen at night!)
         int liveStep = Math.max(10, cfg.realtimeTickTicks);
+        int candleStep = Math.max(60, cfg.candlePeriodTicks);
         if (tick % liveStep == 0L) {
             if (!engine.isTradingHaltedForNight(cfg)) {
                 MarketEngine.CycleResult stepRes = engine.stepIntradayTick(cfg);
                 handleCycleEvents(server, engine, stepRes);
+                if (tick % candleStep == 0L) {
+                    engine.sealIntradayCandle(cfg);
+                }
                 processPostSettlementOrdersAndMargin(server, data, cfg);
                 processOnlineOverdueDebtors(server, data, cfg);
             }

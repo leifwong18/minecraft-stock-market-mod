@@ -1,4 +1,7 @@
-package com.leif.mcstockmarket.experimental.showcase;
+package com.leif.mcstockmarket.client;
+
+import com.leif.mcstockmarket.block.ProfitCurveFrameBlock;
+import com.leif.mcstockmarket.block.ProfitCurveFrameBlockEntity;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;

@@ -337,11 +337,51 @@ class V200FeaturesTest {
             }
         }
 
-        // Experimental showcase package exists as 1 cleanly deletable directory
+        // Experimental showcase package deleted; Profit Curve Frame promoted to official block/ & client/ packages
         Path expDir = Path.of("src/main/java/com/leif/mcstockmarket/experimental/showcase");
-        assertTrue(Files.isDirectory(expDir));
-        assertTrue(Files.exists(expDir.resolve("ModShowcaseExperimental.java")));
-        assertTrue(Files.exists(expDir.resolve("WallStreetBullStatueBlock.java")));
-        assertTrue(Files.exists(expDir.resolve("ProfitCurveFrameBlock.java")));
+        assertFalse(Files.exists(expDir), "Experimental showcase package should be removed in v2.1.0");
+        assertTrue(Files.exists(Path.of("src/main/java/com/leif/mcstockmarket/block/ProfitCurveFrameBlock.java")));
+        assertTrue(Files.exists(Path.of("src/main/java/com/leif/mcstockmarket/block/ProfitCurveFrameBlockEntity.java")));
+        assertTrue(Files.exists(Path.of("src/main/java/com/leif/mcstockmarket/client/ProfitCurveFrameRenderer.java")));
+    }
+
+    @Test
+    void intradayCandlesGrowPerDayAndYesterdaySnapshotStaysFrozenUntilClose() {
+        EngineConfig cfg = EngineConfig.defaults();
+        MarketEngine engine = new MarketEngine(new Random(2100L));
+        engine.resetAll(cfg);
+
+        // Fresh reset preserves pre-seeded multi-candle chart history (>= 24 bars, never 1 lonely bar!)
+        assertTrue(engine.getStock(StockId.DSM).getRecentHistory(100).size() >= 24,
+                "Fresh/reset market must have full multi-candle history, not a single bar");
+
+        // Record frozen yesterday gainer/loser snapshot right after close/reset
+        engine.openTradingDay(cfg);
+        String frozenGainCode = engine.getYesterdayTopGainCode();
+        double frozenGainPct = engine.getYesterdayTopGainPct();
+        String frozenLossCode = engine.getYesterdayTopLossCode();
+        double frozenLossPct = engine.getYesterdayTopLossPct();
+
+        int candlesBefore = engine.getStock(StockId.DSM).getRecentHistory(100).size();
+        // Simulate intraday ticks + sealing multiple intraday candles within the same trading day
+        engine.getStock(StockId.DSM).addSentiment(18.0);
+        engine.stepIntradayTick(cfg);
+        engine.sealIntradayCandle(cfg);
+        engine.getStock(StockId.DSM).addSentiment(-14.0);
+        engine.stepIntradayTick(cfg);
+        engine.sealIntradayCandle(cfg);
+
+        assertEquals(candlesBefore + 2, engine.getStock(StockId.DSM).getRecentHistory(100).size(),
+                "sealIntradayCandle must append multiple live candles within a single trading day");
+        // Yesterday newspaper ranks must NOT drift during live intraday ticks!
+        assertEquals(frozenGainCode, engine.getYesterdayTopGainCode());
+        assertEquals(frozenGainPct, engine.getYesterdayTopGainPct(), 1e-9);
+        assertEquals(frozenLossCode, engine.getYesterdayTopLossCode());
+        assertEquals(frozenLossPct, engine.getYesterdayTopLossPct(), 1e-9);
+
+        // Once trading day closes, yesterday snapshot refreshes cleanly
+        engine.closeTradingDay(cfg);
+        assertNotNull(engine.getYesterdayTopGainCode());
+        assertNotNull(engine.getYesterdayTopLossCode());
     }
 }

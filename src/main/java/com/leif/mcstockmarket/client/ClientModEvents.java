@@ -19,37 +19,64 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = MCStockMarket.MOD_ID, value = Dist.CLIENT)
 public class ClientModEvents {
+    private static AbstractContainerScreen<?> trackedScreen;
+    private static Button trackedRelicBtn;
+
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.STOCK_LED_BOARD.get(), StockLedBoardRenderer::new);
-        event.registerBlockEntityRenderer(
-                com.leif.mcstockmarket.experimental.showcase.ModShowcaseExperimental.PROFIT_CURVE_FRAME_BE.get(),
-                com.leif.mcstockmarket.experimental.showcase.ProfitCurveFrameRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.PROFIT_CURVE_FRAME.get(), ProfitCurveFrameRenderer::new);
     }
 
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         NeoForge.EVENT_BUS.addListener(ClientModEvents::onScreenInitPost);
+        NeoForge.EVENT_BUS.addListener(ClientModEvents::onScreenRenderPre);
     }
 
     /**
-     * Adds an unmistakable [Relic Bar] button right beside the vanilla E-key Inventory Screen
-     * (and Creative Inventory Screen) so players can open their 3-Slot Financial Relic Bar
-     * directly from their normal backpack with 1 click!
+     * Places a compact [Relic] button inside the empty space right next to the vanilla
+     * Recipe Book toggle (below the 2x2 crafting output slot) on Survival Inventory,
+     * and dynamically tracks getGuiLeft() whenever the Recipe Book opens or closes.
      */
     private static void onScreenInitPost(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof AbstractContainerScreen<?> container)) return;
         if (!(container instanceof InventoryScreen) && !(container instanceof CreativeModeInventoryScreen)) return;
 
-        int bx = container.getGuiLeft() + container.getXSize() + 4;
-        int by = container.getGuiTop() + 4;
-        if (bx + 58 > container.width - 4) {
-            bx = Math.max(4, container.getGuiLeft() - 60);
+        int bx;
+        int by;
+        int bw;
+        int bh;
+        if (container instanceof InventoryScreen) {
+            bx = container.getGuiLeft() + 128;
+            by = container.getGuiTop() + 61;
+            bw = 42;
+            bh = 18;
+        } else {
+            bx = container.getGuiLeft() + container.getXSize() + 4;
+            by = container.getGuiTop() + 4;
+            bw = 48;
+            bh = 18;
+            if (bx + bw > container.width - 4) {
+                bx = Math.max(4, container.getGuiLeft() - bw - 4);
+            }
         }
         Button relicBtn = Button.builder(
                 Component.translatable("gui.mc_stock_market.btn_relic_bar_inv"),
                 b -> PacketDistributor.sendToServer(new TradeActionPayload("OPEN_RELIC_BAR", "", 0, 0.0, 0))
-        ).bounds(bx, by, 58, 20).build();
+        ).bounds(bx, by, bw, bh).build();
         event.addListener(relicBtn);
+        trackedScreen = container;
+        trackedRelicBtn = relicBtn;
+    }
+
+    private static void onScreenRenderPre(ScreenEvent.Render.Pre event) {
+        if (trackedRelicBtn != null && event.getScreen() == trackedScreen && trackedScreen instanceof InventoryScreen inv) {
+            int targetX = inv.getGuiLeft() + 128;
+            int targetY = inv.getGuiTop() + 61;
+            if (trackedRelicBtn.getX() != targetX || trackedRelicBtn.getY() != targetY) {
+                trackedRelicBtn.setPosition(targetX, targetY);
+            }
+        }
     }
 }

@@ -908,12 +908,7 @@ public class StockMarketScreen extends Screen {
                 String.format("%.1fx", mult),
                 String.format("%.1f", payout));
         g.drawString(this.font, this.font.plainSubstrByWidth(strikeLine.getString(), rightW - 16),
-                rightX + 8, bodyY + 56, optionCall ? LIVE_GREEN_BRIGHT : 0xFFFF7A7A, true);
-
-        Component safeNote = Component.translatable("gui.mc_stock_market.opt.safe_note",
-                String.format("%.0f", prem));
-        g.drawString(this.font, this.font.plainSubstrByWidth(safeNote.getString(), rightW - 16),
-                rightX + 8, bodyY + 67, TEXT_MUTED, true);
+                rightX + 8, bodyY + 58, optionCall ? LIVE_GREEN_BRIGHT : 0xFFFF7A7A, true);
     }
 
     private void renderTradeBody(GuiGraphics g, int bodyY) {
@@ -1075,15 +1070,15 @@ public class StockMarketScreen extends Screen {
         g.drawString(this.font, clipped, winX + 27, ty + 5, GOLD, true);
     }
 
-    // ==================== Shared Top 6 Mode Switcher Tabs & MC UI Primitives ====================
+    // ==================== Shared Top 4 Mode Switcher Tabs & MC UI Primitives ====================
 
     private static int topModeTabWidth(int winW) {
-        return Math.min(84, Math.max(58, (winW - 12 - MODE_TAB_GAP * 5) / 6));
+        return Math.min(110, Math.max(82, (winW - 12 - MODE_TAB_GAP * 3) / 4));
     }
 
     /**
-     * Top Creative-Inventory style Mode Tabs (6 Dedicated Tabs!):
-     * 0 = Stock Exchange | 1 = Central Bank FX | 2 = Commercial Loans | 3 = Positions | 4 = Relics | 5 = Daily
+     * Top Creative-Inventory style Mode Tabs (4 Clean Trading Tabs):
+     * 0 = Stock Exchange | 1 = Central Bank FX | 2 = Commercial Loans | 3 = Positions
      */
     static void renderTopModeTabs(GuiGraphics g, Font font, int winX, int winY, int winW,
                                   int activeMode, int mouseX, int mouseY) {
@@ -1096,20 +1091,16 @@ public class StockMarketScreen extends Screen {
                 Component.translatable("gui.mc_stock_market.mode.loan"),
                 openContracts > 0
                         ? Component.translatable("gui.mc_stock_market.mode.positions_n", openContracts)
-                        : Component.translatable("gui.mc_stock_market.mode.positions"),
-                Component.translatable("gui.mc_stock_market.btn_relic_bar"),
-                Component.translatable("gui.mc_stock_market.btn_daily_news")
+                        : Component.translatable("gui.mc_stock_market.mode.positions")
         };
         ItemStack[] icons = {
                 new ItemStack(ModItems.STOCK_CERTIFICATE.get()),
                 new ItemStack(Items.EMERALD),
                 new ItemStack(Items.GOLD_INGOT),
-                new ItemStack(Items.CHEST),
-                new ItemStack(ModItems.GOLDEN_ABACUS.get()),
-                new ItemStack(ModItems.DAILY_NEWSPAPER.get())
+                new ItemStack(Items.CHEST)
         };
         int tabW = topModeTabWidth(winW);
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 4; i++) {
             int tx = winX + 6 + i * (tabW + MODE_TAB_GAP);
             boolean active = (i == activeMode);
             int ty = active ? winY - 19 : winY - 16;
@@ -1136,7 +1127,7 @@ public class StockMarketScreen extends Screen {
     static int hitTestTopModeTabs(int winX, int winY, int winW, double mouseX, double mouseY) {
         if (mouseY < winY - 20 || mouseY > winY) return -1;
         int tabW = topModeTabWidth(winW);
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 4; i++) {
             int tx = winX + 6 + i * (tabW + MODE_TAB_GAP);
             if (mouseX >= tx && mouseX < tx + tabW) return i;
         }
@@ -1150,8 +1141,6 @@ public class StockMarketScreen extends Screen {
             case 1 -> Minecraft.getInstance().setScreen(new FxScreen());
             case 2 -> Minecraft.getInstance().setScreen(new LoanScreen());
             case 3 -> Minecraft.getInstance().setScreen(new PositionsScreen());
-            case 4 -> PacketDistributor.sendToServer(new TradeActionPayload("OPEN_RELIC_BAR", "", 0, 0.0, 0));
-            case 5 -> PacketDistributor.sendToServer(new TradeActionPayload("OPEN_NEWSPAPER", "", 0, 0.0, 0));
             default -> { return false; }
         }
         return true;

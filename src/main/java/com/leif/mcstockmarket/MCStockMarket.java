@@ -43,8 +43,6 @@ public class MCStockMarket {
         ModCreativeTabs.TABS.register(modEventBus);
         ModVillagers.POI_TYPES.register(modEventBus);
         ModVillagers.VILLAGER_PROFESSIONS.register(modEventBus);
-        // Isolated Experimental Showcase module (1-line mount; delete experimental.showcase package to remove cleanly)
-        com.leif.mcstockmarket.experimental.showcase.ModShowcaseExperimental.register(modEventBus);
         modEventBus.addListener(ModNetwork::registerPayloads);
 
         // Commands & Server Tick
