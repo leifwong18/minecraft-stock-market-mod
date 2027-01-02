@@ -206,11 +206,15 @@ public class ModNetwork {
     }
 
     public static void syncToPlayerWithBlackMarket(ServerPlayer player, net.minecraft.world.entity.npc.WanderingTrader trader) {
+        syncToPlayerWithBlackMarket(player, trader, true);
+    }
+
+    public static void syncToPlayerWithBlackMarket(ServerPlayer player, net.minecraft.world.entity.npc.WanderingTrader trader, boolean openScreen) {
         MinecraftServer server = player.getServer();
         if (server == null || trader == null) return;
         CompoundTag snapshot = buildSnapshotForPlayer(server, player);
         snapshot.put("black_market", com.leif.mcstockmarket.events.BlackMarketHandler.serializeOffersForSync(trader));
-        PacketDistributor.sendToPlayer(player, new MarketSyncPayload(snapshot, true, TAB_BLACK_MARKET));
+        PacketDistributor.sendToPlayer(player, new MarketSyncPayload(snapshot, openScreen, TAB_BLACK_MARKET));
     }
 
     public static void syncAllOnlinePlayers(MinecraftServer server) {

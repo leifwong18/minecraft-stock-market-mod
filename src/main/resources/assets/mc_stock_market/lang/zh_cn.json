@@ -677,7 +677,7 @@
   "gui.mc_stock_market.bm.buy": "CR 购买",
   "msg.mc_stock_market.bm.trader_gone": "§c[黑市]§r 黑市掮客已经消失了！",
   "msg.mc_stock_market.bm.too_far": "§c[黑市]§r 距离黑市掮客太远了。",
-  "msg.mc_stock_market.bm.buy_ok": "§5[黑市成交]§r 花费 §6%s CR§r 购入 §d%s§r！",
+  "msg.mc_stock_market.bm.buy_ok": "§5[黑市成交]§r 购入 §d%s§r，花费 §6%s CR§r！",
   "msg.mc_stock_market.bm.leaked_cooldown": "§e[绝密财报]§r 您今日已破译过一份财报草稿，请明日再用。",
   "msg.mc_stock_market.bm.leaked_bull": "§5[绝密情报]§r §e%s§r 预计约 %s 个游戏日后的财报将 §c100%% 业绩大超预期暴涨§r！",
   "msg.mc_stock_market.bm.leaked_bear": "§5[绝密情报]§r §e%s§r 预计约 %s 个游戏日后的财报将 §a100%% 业绩暴雷大跌§r！",

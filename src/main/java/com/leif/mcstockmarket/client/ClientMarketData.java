@@ -12,6 +12,7 @@ import java.util.List;
  */
 public final class ClientMarketData {
     private static CompoundTag latestSnapshot = new CompoundTag();
+    private static CompoundTag latestBlackMarket = new CompoundTag();
 
     public record CandlePoint(double open, double high, double low, double close) {}
 
@@ -84,6 +85,9 @@ public final class ClientMarketData {
 
     public static void update(CompoundTag snapshot) {
         latestSnapshot = snapshot != null ? snapshot.copy() : new CompoundTag();
+        if (snapshot != null && snapshot.contains("black_market", Tag.TAG_COMPOUND)) {
+            latestBlackMarket = snapshot.getCompound("black_market").copy();
+        }
     }
 
     public static CompoundTag raw() {
@@ -432,14 +436,14 @@ public final class ClientMarketData {
     }
 
     public static int bmEntityId() {
-        if (!latestSnapshot.contains("black_market", Tag.TAG_COMPOUND)) return -1;
-        return latestSnapshot.getCompound("black_market").getInt("entity_id");
+        if (!latestBlackMarket.contains("entity_id")) return -1;
+        return latestBlackMarket.getInt("entity_id");
     }
 
     public static List<BmOfferEntry> bmOffers() {
         List<BmOfferEntry> res = new ArrayList<>();
-        if (!latestSnapshot.contains("black_market", Tag.TAG_COMPOUND)) return res;
-        ListTag list = latestSnapshot.getCompound("black_market").getList("offers", Tag.TAG_COMPOUND);
+        if (!latestBlackMarket.contains("offers", Tag.TAG_LIST)) return res;
+        ListTag list = latestBlackMarket.getList("offers", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag t = list.getCompound(i);
             res.add(new BmOfferEntry(

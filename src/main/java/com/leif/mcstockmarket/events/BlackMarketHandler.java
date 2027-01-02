@@ -217,6 +217,7 @@ public final class BlackMarketHandler {
         };
         if (stack.isEmpty()) return;
 
+        Component itemName = stack.getHoverName().copy();
         acc.addBalance(-chosen.priceCr());
         acc.addTradeRecord(new TradeRecord(engine.getMarketTick(), "BLK-", "MKT", 1, chosen.priceCr(), chosen.priceCr(), 0.0));
         trader.getPersistentData().putInt(TAG_BM_BOUGHT_PREFIX + slotIdx, chosen.soldCount() + 1);
@@ -225,10 +226,11 @@ public final class BlackMarketHandler {
         if (!player.getInventory().add(stack)) {
             player.drop(stack, false);
         }
+        player.inventoryMenu.broadcastChanges();
         player.level().playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.8f, 1.25f);
         StockAdvancementHelper.grant(player, "black_market_regular");
         ModNetwork.sendFeedback(player, Component.translatable("msg.mc_stock_market.bm.buy_ok",
-                stack.getHoverName(), String.format("%.2f", chosen.priceCr())), true);
-        ModNetwork.syncToPlayerWithBlackMarket(player, trader);
+                itemName, String.format("%.2f", chosen.priceCr())), true);
+        ModNetwork.syncToPlayerWithBlackMarket(player, trader, false);
     }
 }

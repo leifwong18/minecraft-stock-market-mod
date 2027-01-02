@@ -147,4 +147,34 @@ public class V190FeaturesTest {
             }
         }
     }
+
+    @Test
+    void blackMarketSyncPersistenceAndPurchaseMessageRegressionCheck() throws Exception {
+        String cmdSrc = Files.readString(Path.of("src/main/java/com/leif/mcstockmarket/client/ClientMarketData.java"));
+        assertTrue(cmdSrc.contains("private static CompoundTag latestBlackMarket"),
+                "ClientMarketData must persist latestBlackMarket separately from latestSnapshot");
+        assertTrue(cmdSrc.contains("snapshot.contains(\"black_market\", Tag.TAG_COMPOUND)")
+                        && cmdSrc.contains("latestBlackMarket = snapshot.getCompound(\"black_market\").copy()"),
+                "ClientMarketData.update() must only overwrite latestBlackMarket when snapshot includes black_market");
+        assertTrue(cmdSrc.contains("latestBlackMarket.getInt(\"entity_id\")")
+                        && cmdSrc.contains("latestBlackMarket.getList(\"offers\", Tag.TAG_COMPOUND)"),
+                "bmEntityId() and bmOffers() must read from latestBlackMarket so 2s live syncs never wipe offers");
+
+        String bmSrc = Files.readString(Path.of("src/main/java/com/leif/mcstockmarket/events/BlackMarketHandler.java"));
+        int hoverIdx = bmSrc.indexOf("stack.getHoverName()");
+        int addIdx = bmSrc.indexOf("player.getInventory().add(stack)");
+        assertTrue(hoverIdx > 0 && addIdx > 0 && hoverIdx < addIdx,
+                "BlackMarketHandler must capture stack.getHoverName() BEFORE player.getInventory().add(stack) to prevent 'Air'/'空气' bug");
+
+        for (String lang : new String[]{"en_us.json", "zh_cn.json", "zh_tw.json", "zh_hk.json"}) {
+            String json = Files.readString(Path.of("src/main/resources/assets/mc_stock_market/lang/" + lang));
+            int keyIdx = json.indexOf("\"msg.mc_stock_market.bm.buy_ok\"");
+            assertTrue(keyIdx > 0, "Missing msg.mc_stock_market.bm.buy_ok in " + lang);
+            String line = json.substring(keyIdx, json.indexOf('\n', keyIdx));
+            int itemPos = line.indexOf("§d%s");
+            int pricePos = line.indexOf("§6%s CR");
+            assertTrue(itemPos > 0 && pricePos > 0 && itemPos < pricePos,
+                    "msg.mc_stock_market.bm.buy_ok in " + lang + " must place item (%s) before price (%s CR): " + line);
+        }
+    }
 }
